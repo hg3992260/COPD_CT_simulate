@@ -8,7 +8,11 @@
 
 *Offline chest CT research workstation with DICOM browsing, quantitative analysis, paired registration and editable lung contours.*
 
-[源码运行与构建](LungStation/README.md) · [离线版使用说明](LungStation/OFFLINE.md) · [轮廓编辑](#编辑肺组织轮廓) · [旧版热力图工具](legacy/README.md)
+**Windows x64 离线安装包 · 两卷都要下载**
+
+[下载第 1 卷 · .001 · 1.68 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.0/LungStation-Offline-1.7.0-x64.7z.001)　|　[下载第 2 卷 · .002 · 1.61 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.0/LungStation-Offline-1.7.0-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.0/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.7.0)
+
+[下载与安装](#下载与安装) · [源码运行与构建](LungStation/README.md) · [离线版使用说明](LungStation/OFFLINE.md) · [轮廓编辑](#编辑肺组织轮廓) · [旧版热力图工具](legacy/README.md)
 
 ![肺部 CT 参数看板，显示合成五肺叶掩膜、分区统计和参数列表](docs/images/dashboard.png)
 
@@ -68,10 +72,45 @@
 
 [参数定义](LungStation/renderer/js/metrics.js)包含 167 个字段，涵盖自动测量、推导结果和外部观测。实际输出取决于模式、分辨率和有效结构。缺失值保留为空。默认核名核验保留原始重建核，频带抑制属于实验选项。
 
-## 获取与运行
+## 下载与安装
 
-- **已有 1.7.0 Windows x64 离线安装包**　安装后直接打开 LungStation。界面中的“启动本地计算引擎”表示启动内置 Python 进程。离线包包含 PyTorch、CUDA 运行库及模型，GPU 需要兼容的 NVIDIA 驱动，也支持 CPU。
-- **从 GitHub 获取源码**　按[开发指南](LungStation/README.md)准备环境和权重。仓库不含安装包、模型、患者影像、病例报告或本机配置。GitHub 上的 [v1.0 Release](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.0) 对应早期热力图程序。
+**Windows x64 离线安装包 · 两卷都要下载**
+
+[下载第 1 卷 · .001 · 1.68 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.0/LungStation-Offline-1.7.0-x64.7z.001)　|　[下载第 2 卷 · .002 · 1.61 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.0/LungStation-Offline-1.7.0-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.0/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.7.0)
+
+1. 将 `LungStation-Offline-1.7.0-x64.7z.001` 和 `LungStation-Offline-1.7.0-x64.7z.002` 保存在**同一文件夹**，保留原文件名。若浏览器自动添加了 `(1)` 或其他后缀，请先恢复文件名。
+2. 使用 [7-Zip](https://www.7-zip.org/) 打开 **`.001`**，选择“提取”。7-Zip 会自动读取第二卷。`.002` 无需单独解压。GitHub 自动提供的 `Source code` 压缩包仅含源码。
+3. 提取后应得到 `LungStation-Offline-1.7.0-x64.exe`，大小为 **3,287,493,842 字节**。安装程序未做数字签名，运行前建议按下方说明核对 SHA-256。
+4. 双击 EXE 安装，再从开始菜单打开 **LungStation Offline**。下载、解压与安装文件若放在同一磁盘，建议至少预留 **15 GB**，另为 DICOM 数据和计算缓存留出空间。
+5. 在 **Med-Atlas** 选择本地 DICOM 目录，切换到 **肺部 CT 参数看板**，核对序列后开始计算。
+
+<details>
+<summary>在 Windows PowerShell 中核对 SHA-256</summary>
+
+将 [SHA256SUMS.txt](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.0/SHA256SUMS.txt) 与两卷及解压出的 EXE 放在同一目录。在该目录打开 PowerShell，执行以下命令。
+
+```powershell
+Get-Content -LiteralPath .\SHA256SUMS.txt | ForEach-Object {
+    $expected, $name = $_ -split '\s+', 2
+    $actual = (Get-FileHash -LiteralPath $name -Algorithm SHA256 -ErrorAction Stop).Hash
+    if ($actual -ne $expected) { throw "校验失败 $name" }
+    Write-Output "通过 $name"
+}
+```
+
+三项均显示“通过”后再安装。若某一卷失败，请重新下载该卷并重新解压。原始 EXE 的 SHA-256 为
+
+```text
+e767d28cadf9fab368743dd2270d9d54a055aede90a54046b01f0ad17c7bf75f
+```
+
+</details>
+
+安装包已包含 Python、PyTorch、CUDA 运行库和模型权重，安装和计算支持离线使用。“启动本地计算引擎”表示正在启动随软件安装的计算进程。使用 NVIDIA GPU 需要兼容的显卡驱动。没有独显时可选择“仅 CPU”。
+
+### 源码与数据
+
+- **从源码运行**　请按[开发指南](LungStation/README.md)准备环境和权重。模型已打包在上述离线安装程序中。Git 源码不含安装包、权重、患者影像、病例报告或本机配置。[v1.0 Release](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.0) 对应早期热力图程序。
 - **数据管理**　工作目录、结果、修订 JSON 和模型缓存均可能包含敏感研究信息。请在获授权的本地环境保管，提交问题时仅使用合成或已获授权公开的数据。
 
 ## 源码导航

@@ -2,6 +2,14 @@
 
 [项目概览和界面截图](../README.md) · [Windows 离线版操作说明](OFFLINE.md)
 
+## 直接安装
+
+**Windows x64 离线安装包 · 两卷都要下载**
+
+[下载第 1 卷 · .001 · 1.68 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.0/LungStation-Offline-1.7.0-x64.7z.001)　|　[下载第 2 卷 · .002 · 1.61 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.0/LungStation-Offline-1.7.0-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.0/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.7.0)
+
+将两卷放在同一目录，用 7-Zip 从 `.001` 提取 EXE。核对校验值后安装。详见[安装和校验步骤](../README.md#下载与安装)。
+
 ## 源码运行
 
 下列 PowerShell 命令从仓库根目录执行。建议使用独立的 Windows x64 Python 3.11 环境及 Node.js 22。开发环境需要自行准备依赖和权重。已安装离线版的使用者可直接打开程序。
