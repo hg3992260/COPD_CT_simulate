@@ -1,9 +1,10 @@
 @echo off
-rem Lung Volume Change Heatmap — development launcher
-rem Requires a Python environment with the packages in requirements.txt
-rem (e.g. conda create -n lungvc python=3.11 && pip install -r requirements.txt)
-
-set PYTHONW=pythonw.exe
-where %PYTHONW% >nul 2>nul || set PYTHONW=python.exe
-
-start "" %PYTHONW% "%~dp0app_pyct6.py"
+setlocal
+set "ELECTRON_RUN_AS_NODE="
+cd /d "%~dp0"
+if exist "dist\LungStation-Offline-1.7.0-x64\LungStation.exe" (
+  start "" "%~dp0dist\LungStation-Offline-1.7.0-x64\LungStation.exe" %*
+) else (
+  cd /d "%~dp0LungStation"
+  start "" "%~dp0LungStation\node_modules\electron\dist\electron.exe" . %*
+)

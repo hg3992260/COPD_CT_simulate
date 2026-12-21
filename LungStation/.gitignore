@@ -1,0 +1,14 @@
+cache/
+logs/
+results/
+config.json
+node_modules/
+*.txt
+!engine/requirements.txt
+models.json
+!engine/faceatlas.spec
+*.err
+*.png
+!renderer/**/*.png
+__pycache__/
+!requirements-build.txt

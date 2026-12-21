@@ -1,0 +1,4 @@
+# Optional dependencies for branch-level airway analysis
+networkx>=3.0
+scikit-image>=0.21
+skan>=0.13

@@ -1,0 +1,5 @@
+{
+  "device": "auto",
+  "python": "C:/envs/lung/python.exe",
+  "weights": "C:/models/nnUNet/results"
+}

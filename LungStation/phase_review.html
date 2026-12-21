@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LungStation · 单期与双期 CT 流程核验</title>
+<style>
+:root{color-scheme:dark;--fg:#e4edf4;--dim:#a2b5c3;--line:#294151;--mint:#5ee1ca;--hot:#ffc07c}
+*{box-sizing:border-box}body{margin:0;background:#0b151f;color:var(--fg);font:15px/1.75 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{margin:auto;max-width:1220px;padding:30px 24px 68px}nav,header,.links,.ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px}nav{border-bottom:1px solid var(--line);padding-bottom:16px}nav strong{margin-right:auto;letter-spacing:1px}a{color:var(--mint);text-decoration:none}a:hover{text-decoration:underline}
+h1{font-size:clamp(23px,3vw,36px);margin:32px 0 0;line-height:1.4}h2{font-size:22px;margin:36px 0 14px}h3{font-size:17px;margin:0 0 6px}h2 b{color:var(--mint);font-size:15px;letter-spacing:1px;margin-right:12px}p{margin:8px 0 16px}p:last-child{margin-bottom:0}
+small,.dim{color:var(--dim);font-size:14px}.cards,.two{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}.two{grid-template-columns:1fr 1fr}article,.box{background:#112330;border:1px solid var(--line);border-radius:8px;padding:16px 20px}
+.cards strong{display:block;color:var(--mint);font-size:29px;line-height:1.3}.warn{background:#2a241f;border-left:3px solid var(--hot);padding:15px 20px}.warn b,.hot{color:var(--hot)}
+.table{overflow:auto;max-height:530px;border:1px solid var(--line);border-radius:7px;margin:14px 0}table{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap;text-align:right;font-size:14px}
+th,td{padding:8px 13px;border-bottom:1px solid #213644}th{position:sticky;top:0;background:#1a3443;color:#c5d8e6;font-weight:500}td:first-child,th:first-child,.left td,.left th{text-align:left}td:first-child{color:var(--mint)}tr:nth-child(even){background:#10202c}tr:hover{background:#1a3542}.left td{white-space:normal;min-width:90px}.left td:first-child{white-space:nowrap}input,select{background:#142b3b;color:inherit;border:1px solid #416070;font:inherit;padding:6px 10px;max-width:100%;border-radius:4px}input{flex:1;min-width:140px}.links{font-size:14px}footer{border-top:1px solid var(--line);margin-top:32px;padding-top:16px;color:var(--dim)}
+@media(max-width:740px){main{padding:18px 12px}.cards{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}article{padding:12px}nav strong{width:100%}}
+@media print{*{color:#111!important;background:white!important}main{padding:0}.table{max-height:none;overflow:visible}table{font-size:10px}th,td{padding:4px}nav,.ctrl,#fields{display:none}tr{break-inside:avoid}}
+</style>
+<main><nav><strong>LungStation　/　QCT 1.2.0</strong><a href="#flow">流程</a><a href="#single">单期</a><a href="#roi">重建对照</a><a href="#dual">双期</a><a href="#lookup">逐项查询</a></nav>
+<h1>单期与双期 CT 流程核验</h1><p class="dim">2026-12-21　·　Windows x64 离线发行包　·　原始 DICOM 输入　·　仅作工程验证</p>
+<div class="cards"><article><strong id="total">—</strong>单期完整计算</article><article><strong>9</strong>能谱检查</article><article><strong>0</strong>可确认的真实吸呼配对</article><article><strong>2</strong>合成双期对照</article></div>
+<div class="warn"><b>双期预检存在误放行。</b> 本地“吸气”和“呼气”是同一次采集的两套重建，程序已拦截。能谱检查中，分别抽取 S01 和 S06 的动静脉组合，两组都通过了预检。测试在配准前停止，未生成患者 PRM 或通气结果。</div>
+<h2 id="flow"><b>01</b>如何选择流程</h2>
+<div class="two"><article><h3>单期　｜　一套轴位 CT</h3>检查层位、方向、层距、HU 变换、重建核和目标视野，分割肺叶、气道与血管。默认在 1 mm 标准网格上分割肺叶，用最近邻按物理坐标回映至原图，排除填充区后计算密度。气道和血管使用原图。每个区域的 LAA−950% 以该区有效肺体积为分母，严格取 HU &lt; −950。</article>
+<article><h3>双期　｜　需要独立吸气和呼气采集</h3>界面要求手动核实。后端要求患者和检查标识一致、序列不同、空间排序首层采集时间均存在且不同。默认原图主分析，吸气固定、呼气移动，B 样条配准后，在两肺掩膜交集且雅可比行列式 J &gt; 0 的区域计算 PRM、E/I 和 V = 100 × J，另报有效覆盖率与折叠率。</article></div>
+<p class="dim">本轮直接调用发行包内置 Python 和 qct.py，使用独立缓存。测试涵盖后端预检、自动分割与指标计算，未模拟 Electron 界面操作。单期只有一个主输入位，故“呼气”目录也作为独立单期输入，目录名不赋予生理期相。</p>
+<h2 id="single"><b>02</b>单期自动分割与量化</h2>
+<p>本地两个目录各 46 层，层厚与层距均为 5 mm。能谱目录逐份读取 21,933 份 DICOM 的文件头，共 118 个序列，按检查分为 S01–S09。编号对应本机解压目录按名称排序，检查数不代表患者数。同名 ZIP 的条目数和解压大小已核对，未重复计入。</p>
+<div id="mainTable"></div>
+<p class="dim">TLV 为肺体积，TBV 为血管体积。S02–S06 取未见对比剂标记的 Lung20，未标记不保证平扫。其余四组取增强静脉期模拟混合能 120 kVp，仅验证兼容性。两类不合并比较。S06 横向视野约 457 mm，标准 448 mm 网格会裁剪，改用 512³ 宽视野对照，主分析使用原始网格。</p>
+<p class="dim">TAC 是骨架路径估计。按分支记录独立复算 Pi10 回归后，本地两套厚层图像分别只有 14 和 16 支参与拟合，R² 分别为 0.0028 和 0.1123，拟合较弱。不宜据此推断两期气道壁变化。“呼气”目录仅 3 支具有可用的邻近动脉比，未达到程序要求的 5 支，全肺 BA 留空。</p>
+<div class="links"><a href="single_runs.csv">单期总表</a><a href="series.csv">118 个序列</a><a href="regions.csv">分区指标</a><a href="branches.csv">气道分支</a></div>
+<h2 id="roi"><b>03</b>分开看重建差异与网格影响</h2>
+<div class="box"><h3>本地两套重建的肺掩膜 Dice 为 0.9958</h3>按层位一一对齐后，46/46 层的采集日期、时间、编号、位置和方向一致，序列标识与序列时间不同。固定 Lung20 肺掩膜后，同一批 945,439 个体素在 Lung20 与 F20 上的 HU 标准差分别为 179.41 和 138.65。低于 −950 HU 的占比从 7.1191% 变为 0.0041%。更换掩膜不能解释这项差异，重建后的低密度尾部分布变化明显。</div>
+<div id="fixed"></div><p class="dim">固定主序列的原始空间肺掩膜，读取同采集编号、相同几何的另一套图像，复算阈值占比。差值为对照减主序列，单位为百分点。能谱对照只复算密度，未在对照图上重复分割。首末层有掩膜需要复核覆盖，均为零也无法证明全肺覆盖。</p>
+<h3>同一主序列换网格</h3><div id="grid"></div>
+<p class="dim">前三列百分比依次对应原图分割加原始 HU、实际主结果、重采样 HU 对照。掩膜差值为主结果减原图分割值，网格差值为重采样对照减主结果。厚层插值无法恢复薄层细节。程序记录并审核重建核，未将不同核强行转成同一种。</p>
+<div class="links"><a href="local_roi.csv">本地三种固定掩膜</a><a href="same_roi.csv">能谱固定掩膜</a><a href="grid.csv">网格影响</a></div>
+<h2 id="dual"><b>04</b>双期拦截与配准对照</h2>
+<div class="two"><article><h3>实际程序请求</h3>本地双期请求因同一采集时间中止。能谱 S06 序列 2 / 3 双核和 S01 序列 4 / 5 不同能量被同一规则拦截。S01 序列 5 / 7 与 S06 序列 6 / 7 动静脉组合通过预检，仅提示对比剂。9 个检查直接整目录导入均提示指定序列。</article>
+<article><h3>配对函数单独测试</h3>选取通过文件头检查且至少 120 层的 46 个主要轴位序列，按同检查两两组合共 99 对。拦截 22 对同采集编号且首层时间一致的组合，其中双核 5 对、不同能量 17 对。放行 77 对，包括动静脉 33 对及其他 44 对。此处只回放配对函数，未进行 99 次图像运算。</article></div>
+<p class="dim">逐层复核这 22 对后，14 对的全部层时间一致，另 8 对只在部分层一致。S02–S06 双核最大偏差为 0.066 秒，S09 两种能量最大偏差为 0.749 秒。时间差与图像内容均可能影响固定掩膜对照，不能将差值全部归因于能量或核本身。</p>
+<div class="warn"><b>使用建议</b>　两次采集的时间不同，仅能作为初步筛查。应核实吸气、呼气的采集记录和顺序，识别增强时相及同次重建。无法核实时按独立单期处理。当前版本仍依赖人工确认，测试未改动发行包。</div>
+<h3 style="margin-top:22px">合成 DICOM 阳性对照</h3>
+<div id="phantoms"></div><p class="dim">对照使用人工生成的三档密度肺形状、原始 1 mm 网格、粗分割和实际配准模块。两组的 PRM 四类合计均为 100%。恒等对照匹配理论分布，2 mm 横向平移后最大单类误差约 1.37 个百分点。另测 7 个配对条件和吸气 −950 HU、呼气 −856 HU 两侧及等号共 9 个组合。上述结果不能验证患者双期自动分割或配准精度。</p>
+<div class="links"><a href="pair_screen.csv">99 对配对检查</a><a href="checks.csv">程序调用记录</a><a href="boundaries.json">边界条件</a></div>
+<h2 id="lookup"><b>05</b>逐项查询</h2><p id="totals"></p>
+<div class="ctrl"><select aria-label="检查" id="case"></select><select aria-label="区域" id="region"></select><input type="search" id="query" aria-label="筛选指标" placeholder="搜索指标，如 LAA、BV5、Pi10"><span id="count"></span></div>
+<p id="notice" class="dim"></p><div id="fields" class="left"></div>
+<p class="dim">仅展示实际返回的指标，缺项不补零。复核包括各区低密度百分比、左右肺与分叶体积加和、动静脉与血管容积分箱加和、气道分支数及可用 Pi10 回归关系。内部一致性不代表临床准确性。5 mm 厚层上的细小结构测值尤其需要复核。</p>
+<a href="all_fields.csv">导出全部单期分区指标 CSV</a>
+<details><summary>查看全部程序调用与预检结果</summary><div id="checks" class="left"></div></details>
+<footer>技术参考　<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC11098545/">配对吸呼气 CT 与 PRM</a>　·　<a href="https://dicom.nema.org/medical/dicom/2023b/output/chtml/part03/sect_C.7.10.html">DICOM 采集字段</a><br>本报告仅在本地展示测试数据。外部参考链接需要联网，结果查看与筛选可离线使用。</footer>
+</main>
+<script>
+const data=__DATA__;
+const el=id=>document.getElementById(id), n=(a,d=2)=>a==null?'—':(+a).toFixed(d), pp=a=>a==null?'—':(a>0?'+':'')+n(a,4);
+function table(id,columns,rows){
+ const div=document.createElement('div'),t=document.createElement('table');div.className='table';
+ const h=t.createTHead().insertRow();for(let col of columns){let c=document.createElement('th');c.textContent=col;h.append(c)}
+ const b=t.createTBody();for(const row of rows){let r=b.insertRow();for(const val of row){const c=r.insertCell();c.textContent=val??'—'}}
+ div.append(t);el(id).replaceChildren(div)
+}
+el('total').textContent=data.summary.length;
+el('totals').textContent='共 '+data.summary.reduce((t,x)=>t+x.regions,0)+' 条分区记录、'+Object.values(data.cases).reduce((t,c)=>t+c.rows.length,0)+' 个指标值和 '+data.summary.reduce((t,x)=>t+x.Nbranch,0)+' 条气道分支记录。';
+const alias=k=>({IN:'“吸气”目录',EX:'“呼气”目录'}[k]||k);
+table('mainTable',['来源','序列','类型','重建核','层数','区域数','TLV (mL)','LAA−950 (%)','MLD (HU)','TBV (mL)','TAC','Pi10 (mm)','拟合分支','R²'],data.summary.map(x=>[alias(x.case),x.series,x.type,x.kernel,x.slices,x.regions,n(x.TLV),n(x.LAA,4),n(x.MLD,1),n(x.TBV),x.TAC,n(x.Pi10),x.Nfit,n(x.R2,4)]));
+const local=data.local.roi[0];
+table('fixed',['检查','同一掩膜对照','主序列 (%)','对照 (%)','差值 (百分点)','首 / 末层肺体素'],[['本地','Lung20 → F20',n(local.lung20_laa,5),n(local.f20_laa,5),pp(local.f20_laa-local.lung20_laa),'—'],...data.fixed.map(x=>[x.case,x.primary===2?'Lung20 → F20':'静脉混合 120 → 高能 140',n(x.primary_LAA,5),n(x.other_LAA,5),pp(x.delta_pp),x.edge_first+' / '+x.edge_last])]);
+table('grid',['来源','原图分割 (%)','主结果 (%)','重采样对照 (%)','掩膜差 (百分点)','网格差 (百分点)'],data.grid.map(x=>[alias(x.case),n(x.original_mask_LAA,4),n(x.reported_LAA,4),n(x.grid_LAA,4),pp(x.delta_mask_pp),pp(x.delta_grid_pp)]));
+table('phantoms',['对照','覆盖率 (%)','折叠率 (%)','V (%)','Normal (%)','fSAD (%)','Emph (%)','EE (%)'],data.phantoms.map((x,i)=>[i?'平移 2 mm':'恒等',...['Coverage','Folds','V','Normal','fSAD','Emph','EE'].map(k=>n(x[k],3))]));
+table('checks',['任务','阶段','程序结果','耗时 (秒)','拦截原因 / 提醒'],data.checks.map(x=>[x.test,x.stage,x.status==='blocked'?'拦截':'通过',x.seconds,x.reason||x.warnings||'—']));
+const cn={whole_lung:'全肺',left_lung:'左肺',right_lung:'右肺',left_upper_lobe:'左上叶',left_lower_lobe:'左下叶',right_upper_lobe:'右上叶',right_middle_lobe:'右中叶',right_lower_lobe:'右下叶'};
+for(const [k,v] of Object.entries(data.cases))el('case').add(new Option(v.title,k));
+function choose(){const arr=data.cases[el('case').value].rows;el('region').replaceChildren(new Option('全部区域',''));for(let k of new Set(arr.map(r=>r[0])))el('region').add(new Option(cn[k]||k,k));show()}
+function show(){const key=el('case').value,query=el('query').value.toLowerCase().trim(),region=el('region').value;
+ const rows=data.cases[key].rows.filter(r=>(!region||r[0]===region)&&(r[1]+' '+r[2]).toLowerCase().includes(query));
+ const x=data.summary.find(v=>v.case===key);el('notice').textContent='层厚 '+x.thickness+' mm，层距 '+x.interval+' mm。'+x.warnings;
+ el('count').textContent=rows.length+' 项';table('fields',['区域','字段','指标','值','单位'],rows.map(r=>[cn[r[0]]||r[0],r[1],r[2],+Number(r[3]).toPrecision(8),r[4]]))}
+el('case').onchange=choose;el('region').onchange=show;el('query').oninput=show;choose()
+</script></html>

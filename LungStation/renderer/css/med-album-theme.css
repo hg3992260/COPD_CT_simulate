@@ -1,0 +1,64 @@
+/* ─────────────────────────────────────────────────────────────────────────
+ * MED-ALBUM 统一主题（覆盖 Face-Atlas 默认配色）
+ * 目标：两个程序视觉一致 —— 同一套背景/面板/描边/文字/强调色/字体，只换皮不改布局。
+ * 用法：在 renderer/index.html 与 skill.html 的 app.css 之后引入本文件。
+ * ───────────────────────────────────────────────────────────────────────── */
+
+:root {
+  /* 背景与面板 —— 取自 MED-ALBUM renderer/app.css */
+  --bg: #060a0e;
+  --bg-2: #070d13;
+  --panel: #0a1118;
+  --panel-2: #0d1620;
+  --panel-3: #111d28;
+
+  /* 描边 */
+  --line: #16242f;
+  --line-soft: #101d26;
+
+  /* 文字 */
+  --text: #ffffff;
+  --text-dim: #c9d6de;
+  --muted: #97a9b4;
+
+  /* 强调色：MED-ALBUM 的 cyan / teal 双色 */
+  --accent: #3ce0f7;
+  --accent-2: #35e6cf;
+  --accent-dim: rgba(60, 224, 247, 0.14);
+
+  /* 语义色 */
+  --warn: #ffcb3d;
+  --danger: #ff8a8a;
+  --ok: #35e6cf;
+
+  --shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  --mono: "Cascadia Mono", "JetBrains Mono", Consolas, "Courier New", monospace;
+  --sans: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+/* 细节对齐 MED-ALBUM：更克制的圆角与描边 */
+html, body { background: var(--bg); color: var(--text); font-family: var(--sans); }
+
+.panel, .card, .sidebar, .rail, .dock, dialog {
+  border-color: var(--line);
+}
+
+button, .btn, x-button, .chip, .pill {
+  border-radius: 8px;
+}
+
+input, select, textarea, x-input, x-select, x-slider {
+  border-radius: 8px;
+}
+
+/* 选中/激活态用 MED-ALBUM 的青色 */
+.chip.active, .tab.active, .item.selected, [aria-selected="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-dim);
+}
+
+/* 滚动条与 MED-ALBUM 一致 */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #16242f; border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: #223a48; }
+::-webkit-scrollbar-track { background: transparent; }

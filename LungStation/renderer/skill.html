@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/png" href="assets/icon.png" />
+    <title>Med-Atlas · 分工况流水线</title>
+
+    <meta http-equiv="Content-Security-Policy" content="
+      default-src 'self' app: http://127.0.0.1:*;
+      script-src  'self' app:;
+      style-src   'self' app: 'unsafe-inline';
+      img-src     'self' app: data: blob: http://127.0.0.1:*;
+      frame-src   'self' app: http://127.0.0.1:*;
+      connect-src 'self' app: http://127.0.0.1:*;
+      font-src    'self' app:;
+    " />
+
+    <meta name="xel-theme" content="app://xel/themes/fluent-dark.css" />
+    <meta name="xel-icons" content="app://xel/icons/fluent.svg" />
+    <meta name="xel-accent-color" content="blue" />
+
+    <script src="app://xel/xel.js" type="module"></script>
+    <link rel="stylesheet" href="css/skill.css" />
+  </head>
+
+  <body>
+    <header id="sk-head">
+      <button id="sk-hist-btn" class="hist-capsule"
+              title="处理记录：程序处理过的全部数据，点一条即切到该次运行的结果">
+        <span class="hc-dot"></span>
+        <span class="hc-label">处理记录</span>
+        <span class="hc-count" id="sk-hist-count">0</span>
+        <span class="hc-chev">▾</span>
+      </button>
+
+      <div class="sk-brand">
+        <img class="sk-logo" alt="" src="assets/icon.png" />
+        <span class="sk-dot"></span>
+        <span class="sk-title">Med-Atlas · 分工况流水线</span>
+        <span class="sk-status" id="sk-status">未运行</span>
+      </div>
+      <div class="sk-spacer"></div>
+      <button class="sk-btn" id="sk-pin" title="始终置顶">📌</button>
+      <button class="sk-btn sk-btn-run" id="sk-run">运行流水线</button>
+      <button class="sk-btn" id="sk-stop" hidden>停止</button>
+      <button class="sk-btn sk-btn-close" id="sk-close" title="关闭窗口">✕</button>
+    </header>
+
+    <div id="sk-hist-pop" class="hist-pop" hidden>
+      <div class="hp-head">
+        <span>处理记录</span>
+        <span class="hp-hint">点一条切到那次的结果</span>
+      </div>
+      <div class="hp-list" id="sk-hist-list"></div>
+    </div>
+
+    <main id="sk-body">
+      <aside id="sk-side">
+        <div class="sk-row">
+          <span class="sk-label">命名配置</span>
+          <x-select id="sk-profile" value="face">
+            <x-menu>
+              <x-menuitem value="face"><x-label>面部命名 c1–c5</x-label></x-menuitem>
+              <x-menuitem value="neutral"><x-label>中性命名 D1–D5</x-label></x-menuitem>
+            </x-menu>
+          </x-select>
+        </div>
+        <div class="sk-row">
+          <span class="sk-label">体素上限</span>
+          <x-numberinput id="sk-maxvox" value="50000000" step="5000000" min="1000000" max="200000000" precision="0"></x-numberinput>
+        </div>
+
+        <div class="sk-stages" id="sk-stages"></div>
+        <x-progressbar id="sk-progress" value="0" max="100"></x-progressbar>
+
+        <pre class="sk-log" id="sk-log">流水线日志…</pre>
+
+        <div class="sk-foot">
+          <button class="sk-btn" id="sk-open-dir">打开输出目录</button>
+          <span class="sk-meta" id="sk-meta"></span>
+        </div>
+      </aside>
+
+      <section id="sk-main">
+        <div class="sk-tabbar">
+          <x-tabs id="sk-tabs" value="report">
+            <x-tab value="report"><x-label>报告.html</x-label></x-tab>
+            <x-tab value="stats"><x-label>统计</x-label></x-tab>
+            <x-tab value="files"><x-label>产物文件</x-label></x-tab>
+          </x-tabs>
+          <button class="sk-btn" id="sk-live" title="回到当前样本的最新结果">当前结果</button>
+        </div>
+        <div class="sk-views">
+          <iframe id="sk-frame" class="sk-frame" title="face-atlas 报告"></iframe>
+          <div class="sk-pane" id="sk-stats" hidden></div>
+          <div class="sk-pane" id="sk-files" hidden></div>
+        </div>
+      </section>
+    </main>
+
+    <div id="sk-toast" class="sk-toast"><span id="sk-toast-text"></span></div>
+
+    <script type="module" src="js/skill.js"></script>
+  </body>
+</html>

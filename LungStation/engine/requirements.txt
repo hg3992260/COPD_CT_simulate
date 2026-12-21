@@ -1,0 +1,12 @@
+# Face-Atlas engine requirements (tested with Python 3.10-3.12)
+# --- viewer core -----------------------------------------------------------
+vtk>=9.2,<10
+pydicom>=2.4
+numpy>=1.24
+Pillow>=10.0
+# --- bundled face-atlas skill (Stage 0/1 + report) -------------------------
+scipy>=1.10
+nibabel>=5.0
+scikit-learn>=1.3
+scikit-image>=0.21
+matplotlib>=3.7

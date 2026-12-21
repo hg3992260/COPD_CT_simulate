@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/png" href="assets/icon.png" />
+    <title>LungStation · QCT</title>
+
+    <meta http-equiv="Content-Security-Policy" content="
+      default-src 'self' app: http://127.0.0.1:*;
+      script-src  'self' app:;
+      style-src   'self' app: 'unsafe-inline';
+      img-src     'self' app: data: blob: http://127.0.0.1:*;
+      frame-src   'self' app: http://127.0.0.1:*;
+      connect-src 'self' app: http://127.0.0.1:*;
+      font-src    'self' app:;
+    " />
+
+    <meta name="xel-theme" content="app://xel/themes/fluent-dark.css" />
+    <meta name="xel-icons" content="app://xel/icons/fluent.svg" />
+    <meta name="xel-accent-color" content="blue" />
+
+    <script src="app://xel/xel.js" type="module"></script>
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+
+  <body>
+    <!-- ============================ title bar ============================ -->
+    <header id="titlebar">
+      <div class="brand">
+        <img class="brand-mark" alt="" src="assets/icon.png" />
+        <div class="brand-text">
+          <span class="brand-name">Med-Atlas</span>
+          <span class="brand-sub">LungStation / QCT</span>
+        </div>
+      </div>
+
+      <div class="tb-sep"></div><x-tabs id="station"><x-tab toggled value="atlas">Med-Atlas</x-tab><x-tab value="lung">肺部 CT 参数看板</x-tab></x-tabs>
+      <div id="tb-case" class="tb-case">未加载样本</div>
+
+      <div class="tb-spring"></div>
+
+      <div class="tb-stats">
+        <span id="tb-dims" class="mono"></span>
+        <span id="tb-count" class="tb-count"></span>
+      </div>
+
+      <div class="winbtns">
+        <button class="winbtn" id="btn-min" title="最小化"><span>—</span></button>
+        <button class="winbtn" id="btn-max" title="最大化"><span>▢</span></button>
+        <button class="winbtn winbtn-close" id="btn-close" title="关闭"><span>✕</span></button>
+      </div>
+    </header>
+
+    <!-- ============================= toolbar ============================= -->
+    <div id="toolbar">
+      <button id="skill-panel-btn" class="pipeline-pill"
+              title="打开自动化流水线面板：GMM 密度分层 / 软组织纹理细分 / 报告.html">
+        <span class="pipeline-dot"></span>
+        <span>自动化流水线</span>
+      </button>
+
+      <div class="tg">
+        <x-switch id="sw-crosshair" toggled><x-label>十字线</x-label></x-switch>
+      </div>
+
+      <div class="tg">
+        <span class="tg-label">VR 预设</span>
+        <x-select id="sel-preset" value="overview">
+          <x-menu>
+            <x-menuitem value="overview"><x-label>全组织</x-label></x-menuitem>
+          </x-menu>
+        </x-select>
+      </div>
+
+      <div class="tg">
+        <span class="tg-label">MPR</span>
+        <x-buttons id="mpr-zoom">
+          <x-button value="out" skin="flat" size="small"><x-label>－</x-label></x-button>
+          <x-button value="in" skin="flat" size="small"><x-label>＋</x-label></x-button>
+          <x-button value="fit" skin="flat" size="small"><x-label>适应</x-label></x-button>
+        </x-buttons>
+      </div>
+
+      <div class="tb-spring"></div>
+
+      <button class="ghostbtn" id="btn-shot" title="保存窗口截图">
+        <x-icon href="#image"></x-icon><span>截图</span>
+      </button>
+      <button class="ghostbtn" id="btn-reset-all" title="重置全部视图 (R)">
+        <x-icon href="#refresh"></x-icon><span>重置视图</span>
+      </button>
+
+      <a id="contact-pill" class="contact-pill" href="https://github.com/hg3992260/COPD_CT_simulate/issues"
+         title="复制 GitHub Issues 地址">
+        <span class="pill-dot"></span>
+        <span><b>GitHub</b> Issues</span>
+      </a>
+    </div>
+
+    <!-- ======================= window / level bar ======================= -->
+    <div id="wlbar">
+      <span class="wl-title">窗宽窗位</span>
+
+      <div class="wl-item">
+        <span class="wl-name">窗位</span>
+        <x-slider id="wl-center" size="small" min="-1000" max="5000" step="1" value="250"></x-slider>
+        <x-numberinput id="wl-center-num" size="small" min="-1000" max="5000" step="1" precision="0" value="250"></x-numberinput>
+      </div>
+
+      <div class="wl-item">
+        <span class="wl-name">窗宽</span>
+        <x-slider id="wl-width" size="small" min="20" max="8000" step="1" value="2500"></x-slider>
+        <x-numberinput id="wl-width-num" size="small" min="20" max="8000" step="1" precision="0" value="2500"></x-numberinput>
+      </div>
+
+      <span class="wl-sep"></span>
+
+      <x-select id="sel-window" value="soft">
+        <x-menu>
+          <x-menuitem value="auto"><x-label>自动</x-label></x-menuitem>
+        </x-menu>
+      </x-select>
+      <button class="ghostbtn small" id="btn-wl-auto" title="按体数据 HU 分布自动设置窗宽窗位">自动窗</button>
+
+      <div class="tb-spring"></div>
+      <span class="wl-hint">拖动滑块连续调窗 · 三格 MPR 与十字线读数同步</span>
+    </div>
+
+    <!-- =============================== main ============================== -->
+    <main id="main">
+      <aside id="sidebar">
+        <div class="side-search">
+          <x-input id="inp-search" placeholder="搜索样本…">
+            <x-icon href="#search"></x-icon>
+          </x-input>
+        </div>
+
+        <div class="side-meta">
+          <span id="side-count">0 个样本</span>
+          <button class="linkbtn" id="btn-rescan">重新扫描</button>
+        </div>
+
+        <div id="sample-list" class="sample-list"></div>
+
+        <div class="side-foot">
+          <div class="root-path" id="root-path">—</div>
+          <div class="side-foot-row">
+            <button class="ghostbtn small" id="btn-root">
+              <x-icon href="#folder"></x-icon><span>更换目录…</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <section id="viewer">
+        <!-- ---------------------------- VR pane --------------------------- -->
+        <div class="pane pane-vr" id="pane-vr">
+          <div class="pane-head">
+            <span class="pane-title">VR 三维</span>
+            <span class="pane-sub" id="vr-sub"></span>
+            <span class="pane-chip" id="vr-chip" hidden></span>
+            <button class="pane-chip crop-chip" id="vr-crop-chip" hidden title="点击取消裁剪">▣ 已裁剪 ✕</button>
+          </div>
+          <div class="pane-body" id="body-vr" data-pane="vr">
+            <img id="img-vr" class="pane-img" alt="" draggable="false" />
+            <canvas id="cv-vr" class="pane-canvas"></canvas>
+            <div class="pane-empty" id="empty-vr">从左侧选择样本</div>
+
+            <div class="vr-tools" id="vr-tools">
+              <button class="vt" data-tool="cut" title="切割：拖出多边形，删除其内部体积（按住 Shift 反向）">
+                <span class="vt-k">✂</span><span>切割</span>
+              </button>
+              <button class="vt" data-tool="erase" title="擦除：按住左键涂抹，删除画笔经过的体积">
+                <span class="vt-k">◌</span><span>擦除</span>
+              </button>
+              <button class="vt" data-tool="tf" title="传递函数：左键拖动调节（左右=HU 阈值偏移，上下=不透明度），再次点击恢复左键旋转">
+                <span class="vt-k">∿</span><span>传递函数</span>
+              </button>
+              <span class="vt-sep"></span>
+              <button class="vt" data-act="undo" title="撤销上一步 (Ctrl+Z)">
+                <span class="vt-k">↶</span><span>撤销</span>
+              </button>
+              <button class="vt" data-tool="crop" title="裁剪：在 VR 图像上直接拖出要保留的矩形（沿视线方向裁剪，不改数据），再点一次恢复左键旋转">
+                <span class="vt-k">▣</span><span>裁剪</span>
+              </button>
+              <button class="vt" data-act="reset" title="重置视角">
+                <span class="vt-k">⟳</span><span>重置</span>
+              </button>
+            </div>
+
+            <div class="vr-extra" id="vr-extra" hidden>
+              <div class="extra-row" id="extra-cut" hidden>
+                <span class="extra-label">模式</span>
+                <x-buttons id="cut-mode" value="inside">
+                  <x-button value="inside" size="small" skin="recessed"><x-label>内部</x-label></x-button>
+                  <x-button value="outside" size="small" skin="recessed"><x-label>外部</x-label></x-button>
+                </x-buttons>
+              </div>
+              <div class="extra-row" id="extra-erase" hidden>
+                <span class="extra-label">笔刷</span>
+                <x-slider id="brush-size" min="4" max="60" step="1" value="14"></x-slider>
+                <span class="mono extra-val" id="brush-val">14px</span>
+              </div>
+              <div class="extra-row" id="extra-tf" hidden>
+                <span class="extra-label">传递函数</span>
+                <span class="mono extra-val tf-val" id="tf-readout">偏移 0 · 100%</span>
+                <button class="ghostbtn small" id="tf-reset" title="恢复当前预设的传递函数">重置</button>
+              </div>
+              <div class="extra-row" id="extra-crop" hidden>
+                <span class="extra-label">裁剪</span>
+                <span class="mono extra-val tf-val" id="crop-readout">在图像上拖出保留区域</span>
+                <button class="ghostbtn small" id="crop-clear" title="取消裁剪，恢复完整体积">取消裁剪</button>
+              </div>
+            </div>
+
+            <div class="vr-hint" id="vr-hint">左键旋转 · 滚轮缩放 · 右键平移 · 双击复位视角</div>
+
+            <div class="busy" id="busy-load" hidden>
+              <div class="busy-card">
+                <x-throbber></x-throbber>
+                <div class="busy-text" id="busy-text">加载中…</div>
+                <x-progressbar id="busy-bar" value="0" max="100"></x-progressbar>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- --------------------------- MPR panes -------------------------- -->
+        <div class="pane" id="pane-axial">
+          <div class="pane-head">
+            <span class="pane-title">轴位 Axial</span>
+            <span class="pane-sub" id="axial-sub"></span>
+          </div>
+          <div class="pane-body" id="body-axial" data-pane="axial">
+            <img id="img-axial" class="pane-img" alt="" draggable="false" />
+            <canvas id="cv-axial" class="pane-canvas"></canvas>
+            <div class="pane-empty" id="empty-axial">未加载</div>
+            <div class="pane-axis" id="axis-axial"></div>
+          </div>
+        </div>
+
+        <div class="pane" id="pane-coronal">
+          <div class="pane-head">
+            <span class="pane-title">冠状 Coronal</span>
+            <span class="pane-sub" id="coronal-sub"></span>
+          </div>
+          <div class="pane-body" id="body-coronal" data-pane="coronal">
+            <img id="img-coronal" class="pane-img" alt="" draggable="false" />
+            <canvas id="cv-coronal" class="pane-canvas"></canvas>
+            <div class="pane-empty" id="empty-coronal">未加载</div>
+            <div class="pane-axis" id="axis-coronal"></div>
+          </div>
+        </div>
+
+        <div class="pane" id="pane-sagittal">
+          <div class="pane-head">
+            <span class="pane-title">矢状 Sagittal</span>
+            <span class="pane-sub" id="sagittal-sub"></span>
+          </div>
+          <div class="pane-body" id="body-sagittal" data-pane="sagittal">
+            <img id="img-sagittal" class="pane-img" alt="" draggable="false" />
+            <canvas id="cv-sagittal" class="pane-canvas"></canvas>
+            <div class="pane-empty" id="empty-sagittal">未加载</div>
+            <div class="pane-axis" id="axis-sagittal"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ============================= statusbar =========================== -->
+    <footer id="statusbar">
+      <span id="st-case" class="st-strong">Med-Atlas Viewer</span>
+      <span class="st-sep"></span>
+      <span id="st-dims" class="mono">—</span>
+      <span class="st-sep"></span>
+      <span id="st-wl" class="mono">—</span>
+      <span class="st-spring"></span>
+      <span id="st-hint">左键旋转 VR · 滚轮翻页 MPR · 右键拖拽调节窗宽窗位 · 双击视图放大 / 还原</span>
+      <span class="st-spring"></span>
+      <span id="st-mem" class="mono st-mem">内存 —</span>
+      <span id="st-progress" class="mono"></span>
+      <button id="st-mcp" class="st-mcp" title="MCP 服务：点击查看 MCP 调用日志与连接信息">
+        <i class="dot"></i><span class="mcp-glyph">MCP</span><span id="st-mcp-text">就绪</span>
+      </button>
+      <span id="st-engine" class="st-engine"><i class="dot"></i>引擎</span>
+    </footer>
+
+    <!-- ============================== MCP log ============================= -->
+    <section id="mcp-panel" class="mcp-panel" hidden>
+      <header class="mp-head">
+        <span class="mp-dot"></span>
+        <span class="mp-title">MCP 服务</span>
+        <span class="mp-meta" id="mp-meta">—</span>
+        <span class="mp-spring"></span>
+        <button class="mp-btn" id="mp-copy">复制端点</button>
+        <button class="mp-close" id="mp-close" title="关闭">✕</button>
+      </header>
+      <div class="mp-body" id="mp-log"></div>
+      <footer class="mp-foot">
+        <span id="mp-hint">智能体可通过 MCP 读取并操作：样本 / 窗宽窗位 / MPR / VR / 切割 / 擦除 / 裁剪 / 技能</span>
+      </footer>
+    </section>
+
+    <div id="toast" class="toast"><span id="toast-text"></span></div>
+
+    <script type="module" src="js/app.js"></script>
+  <link rel="stylesheet" href="css/qct.css"><main id="qct" hidden></main><script type="module" src="js/qct.js"></script></body>
+</html>

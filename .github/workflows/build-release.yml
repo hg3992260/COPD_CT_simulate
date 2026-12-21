@@ -1,11 +1,13 @@
-name: Build standalone apps (EXE + DMG)
+name: Legacy v1.0 standalone apps (EXE + DMG)
 
 on:
   workflow_dispatch:
   push:
-    tags: ['v*']
-  release:
-    types: [published]
+    tags: ['v1.0']
+
+defaults:
+  run:
+    working-directory: legacy
 
 permissions:
   contents: write
@@ -43,7 +45,7 @@ jobs:
         with:
           tag_name: v1.0
           name: Lung Volume Change Heatmap v1.0
-          files: dist/LungVolumeChange.exe
+          files: legacy/dist/LungVolumeChange.exe
 
   macos-dmg:
     name: macOS DMG
@@ -97,4 +99,4 @@ jobs:
         with:
           tag_name: v1.0
           name: Lung Volume Change Heatmap v1.0
-          files: dist/LungVolumeChange.dmg
+          files: legacy/dist/LungVolumeChange.dmg

@@ -1,131 +1,87 @@
-# Lung Volume Change Heatmap — COPD CT Simulation
+# LungStation · COPD CT
 
-A desktop tool for **regional lung-function analysis from dual-phase chest CT**.
-It registers the *inspiratory* and *expiratory* CT of the same patient with a
-deformable B-spline transform and renders the local volume change as a
-**Jacobian-determinant heatmap** overlayed on the CT.
+[![CI](https://github.com/hg3992260/COPD_CT_simulate/actions/workflows/blank.yml/badge.svg)](https://github.com/hg3992260/COPD_CT_simulate/actions/workflows/blank.yml)
+![Version](https://img.shields.io/badge/version-1.7.0-137a7f)
+![Offline](https://img.shields.io/badge/Windows_x64-CPU_%7C_NVIDIA_GPU-235068)
 
-> **V(%) = J × 100** — 100 = no change, < 100 = regional shrink, > 100 = regional expand.
+**LungStation 1.7.0** 是一款在本机运行的肺部 CT 科研工作站。通过 Med-Atlas 浏览 DICOM，在肺部 CT 参数看板完成质控、自动分割、定量及逐层轮廓修订。支持单期、吸呼双期、能谱对照和增强多期。
 
-Aligned with **Shima et al., *Thorax* 2023;78(4):344–353**.
+*Offline chest CT research workstation with DICOM browsing, quantitative analysis, paired registration and editable lung contours.*
 
----
+[源码运行与构建](LungStation/README.md) · [离线版使用说明](LungStation/OFFLINE.md) · [轮廓编辑](#编辑肺组织轮廓) · [旧版热力图工具](legacy/README.md)
 
-## Screenshots
+![肺部 CT 参数看板，显示合成五肺叶掩膜、分区统计和参数列表](docs/images/dashboard.png)
 
-**Main interface** (paths pre-filled with the inspiratory `吸气` and expiratory `呼气` series)
+> 本页截图由[演示脚本](tools/render_readme.py)用合成体模和预设肺叶标签在实际界面中生成。数值用于说明操作流程，不能用于评估模型精度。项目仅供科研，未经临床诊断验证。
 
-![Startup](screenshots/00_startup.png)
+## 从 DICOM 到定量结果
 
-**Coronal heatmap** and **CT overlay**
+1. 在 **Med-Atlas** 选择本地工作目录，切换到 **肺部 CT 参数看板**。检查自动识别出的序列、期相和重建类型。也可以直接在看板导入目录。
+2. 选择分析模式和层段。运行计算前质控，核对层位、间距、方向、HU 变换、目标网格覆盖和重建核。吸呼配对还需人工确认。
+3. 保持自动分割开启，选择自动设备或仅 CPU，点击 **开始计算**。任务窗口显示当前步骤、分块进度和用时。
+4. 在三视图核对结果，选择全肺、左右肺或五个肺叶。可查看质控报告、导出区域与分支 CSV，或保存当前层 PNG。
 
-![Coronal heatmap](screenshots/01_coronal_heatmap.png)
-![Coronal CT overlay](screenshots/02_coronal_ct_overlay.png)
+| 模式 | 输入条件 | 计算方式 |
+| --- | --- | --- |
+| 单期肺 CT | 一条可用的轴位 CT 序列 | 独立分割和区域定量 |
+| 吸呼双期 | 同一检查，明确吸气与呼气标记，独立采集 | 吸气固定、呼气移动。B 样条配准后计算 PRM 和 Jacobian 相关参数 |
+| 能谱对照 | 同一采集、同一时相、几何一致的两套 HU 重建 | 共用主序列掩膜，按区域比较密度 |
+| 增强多期 | 可识别时序的不同增强期 | 各期独立分割，比较区域汇总值 |
 
-**Axial** views
+增强或能谱标记与吸呼配对冲突时会阻止呼吸分析。信息不足时应复核采集记录。动脉期和静脉期不能代替吸气与呼气。
 
-![Axial CT overlay](screenshots/04_axial_ct_overlay.png)
-![Axial heatmap](screenshots/03_axial_heatmap.png)
+## 编辑肺组织轮廓
 
-**Sagittal** CT overlay
+![编辑器展示两处示范修改。青色和黄色分别标出自动与修订边界，绿色和红色标出补入和移除区域](docs/images/contours.png)
 
-![Sagittal CT overlay](screenshots/06_sagittal_ct_overlay.png)
+从看板或逐层边界页进入 **编辑轮廓**。编辑对象是主序列的轴位定量掩膜。修改只作用于实际编辑的层。
 
----
+| 操作 | 方法 |
+| --- | --- |
+| 调整肺外缘、叶间界 | 按住分割线拖动，用作用半径控制影响范围 |
+| 补画、擦除 | 邻近肺叶模式只填空白，指定肺叶可以改判已有标签 |
+| 查看片层 | 滚轮翻层，右键平移，按住空格查看 CT |
+| 撤销或还原 | Ctrl+Z 撤销，Ctrl+Y 重做，也可还原本层或全部 |
+| 更新参数 | 点击 **应用并重算**，再从质控报告核对层号、体素数、肺容积和 LAA 变化 |
+| 跨会话使用 | 切换检查或退出前先 **保存修订**，下次完成匹配的自动分割后载入 JSON |
 
-## Demo computation (real data)
+应用时保留原 DICOM 及自动分割缓存。吸呼双期会按修订的固定肺区重新配准。若取消重算，旧结果与草稿仍可使用。修订文件绑定序列、影像、网格及自动标签，重新推理后标签有变化时须重新核对。独立对照期、旧存档和外部掩膜不提供直接编辑入口。
 
-The screenshots above are produced by an actual run on a paired inspiratory /
-expiratory chest CT (46 slices, 5.0 mm slice thickness, 0.574 × 0.574 mm
-in-plane, 512 × 512) with the default registration precision `3 [9×9×5]`:
+## 分开查看定量和显示边界
 
-| Metric | Value |
-|---|---|
-| Lung volume (inspiratory) | **1104 mL** |
-| Mean V(%) | **99.17 %** |
-| SD | 0.51 % |
-| P5 | 98.30 % |
-| P95 | 99.95 % |
-| Low ventilation (< 95 %) | 0.0 % |
-| High ventilation (> 105 %) | 0.0 % |
-| Mismatch volume | **88.1 mL** |
-| Air trapping volume | **107.8 mL** |
+![逐层边界复核，原始定量、平滑显示和改变的体素并排显示，下方显示每层对全局差值的贡献](docs/images/boundary.png)
 
----
+默认使用未平滑的自动分割定量，应用修订后改用修订掩膜。显示层可使用三轴 2 倍采样和类别投票。切换显示图层不会改变定量结果。
 
-## Pipeline
+- **逐层边界** 同步浏览定量掩膜、平滑掩膜和变动体素，可定位对全局 LAA 差值贡献最大的层。
+- **参数差异** 按区域比较平滑与当前定量的结果。百分数的绝对差以百分点表示。
+- **质控报告** 区分手工修订造成的变化和显示平滑造成的变化。常规 CSV 通过 `quantification_mask` 标记使用的定量掩膜。
 
-1. **Load** the inspiratory and expiratory DICOM series (SimpleITK series reader, validated for matching PatientID / slice count / slice thickness).
-2. **Segment** lung parenchyma by HU threshold (−1000 … −400), morphological opening, hole filling and connected-component selection.
-3. **Register** the expiratory volume to the inspiratory volume with a B-spline transform (multi-resolution MSE, lung mask as fixed mask).
-4. **Compute** the displacement-field Jacobian determinant → `V(%) = J × 100`.
-5. **Quantify** air trapping / ventilation mismatch from the warped expiratory HU.
-6. **Summarise** statistics (mean, SD, percentiles, low/high ventilation percentage, mismatch and air-trapping volumes).
+## 参数与解释
 
----
+| 类别 | 代表指标 | 需要核对的条件 |
+| --- | --- | --- |
+| 肺实质 | TLV、LAA−950%、低密度体积、平均密度、Perc15 | 每个区域以该区域肺容积为分母，低密度阈值为 HU < −950 |
+| 肺血管 | BV1、BV5、BV5–10、BV10–15、TBV 及比例 | 截面积分组受分辨率限制，条件不足时 BV1 留空 |
+| 气道 | LA、LD、WA、WA%、TAC、Pi10 | TAC 为骨架路径估计，Pi10 依赖有效分支及拟合 |
+| 呼吸功能 | PRM 分区、V、Jac、覆盖率、折叠率 | 仅用于通过配对检查的吸呼数据，需复核配准与有效区域 |
 
-## Installation
+[参数定义](LungStation/renderer/js/metrics.js)包含 167 个字段，涵盖自动测量、推导结果和外部观测。实际输出取决于模式、分辨率和有效结构。缺失值保留为空。默认核名核验保留原始重建核，频带抑制属于实验选项。
 
-```bash
-# Python 3.9–3.13 (tested on 3.11)
-pip install -r requirements.txt
-```
+## 获取与运行
 
-Dependencies: `PySide6`, [`PyCt6`](https://github.com/Dliammc/CustomPyQt) (themed widget layer),
-`SimpleITK`, `pydicom`, `numpy`, `matplotlib`.
+- **已有 1.7.0 Windows x64 离线安装包**　安装后直接打开 LungStation。界面中的“启动本地计算引擎”表示启动内置 Python 进程。离线包包含 PyTorch、CUDA 运行库及模型，GPU 需要兼容的 NVIDIA 驱动，也支持 CPU。
+- **从 GitHub 获取源码**　按[开发指南](LungStation/README.md)准备环境和权重。仓库不含安装包、模型、患者影像、病例报告或本机配置。GitHub 上的 [v1.0 Release](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.0) 对应早期热力图程序。
+- **数据管理**　工作目录、结果、修订 JSON 和模型缓存均可能包含敏感研究信息。请在获授权的本地环境保管，提交问题时仅使用合成或已获授权公开的数据。
 
-## Usage
+## 源码导航
 
-```bash
-python app_pyct6.py
-```
+| 目录 | 内容 |
+| --- | --- |
+| [LungStation](LungStation/) | Electron 主进程、QCT 管线、测试与 Windows 打包 |
+| [renderer](LungStation/renderer/) · [engine](LungStation/engine/) | Xel 界面、Med-Atlas 浏览及体绘制 |
+| [tools](tools/) | 批量量化、气道测量、报告和演示素材生成 |
+| [QCT_literature](QCT_literature/) | 研究主题检索、摘要抓取与整理脚本 |
+| [legacy](legacy/) | v1.0 PyCt6 热力图程序和历史说明 |
 
-or double-click `launch.bat`.
-
-1. Select the **Inspiratory** and **Expiratory** DICOM directories (Browse).
-2. Choose a **Registration Precision** (1 = coarse/fast … 5 = fine/slow).
-3. Click **Compute** and inspect the heatmap; switch between **Coronal / Sagittal / Axial**.
-4. Toggle **CT Overlay** to blend the heatmap onto the CT, and **Export PNG** to save the current slice.
-
-## Build a standalone executable
-
-```bash
-# Windows
-build_exe.bat        # -> dist/LungVolumeChange.exe
-```
-
-> To build in CI instead, add a GitHub Actions workflow that runs
-> `pip install -r requirements.txt` followed by the same `pyinstaller`
-> command found in `build_exe.bat`.
-
----
-
-## Project structure
-
-```
-.
-├── app_pyct6.py            # main application (GUI + registration pipeline)
-├── logo.png                # application logo / icon
-├── requirements.txt
-├── launch.bat              # development launcher
-├── build_exe.bat           # PyInstaller build (Windows EXE)
-├── screenshots/            # README figures (from a real computation)
-└── LICENSE
-```
-
----
-
-## Notes
-
-* **No patient data is included in this repository.** The `吸气/` and `呼气/`
-  directories are ignored by `.gitignore`.
-* Requires a paired inspiratory/expiratory CT of the **same patient** with the
-  same geometry; the app validates this before computing.
-* Registration runs on CPU and may take a few minutes for a full-resolution
-  volume pair; use a lower precision level for a quick preview.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
-
-Developed by **christ.paul90@gmail.com**.
+项目许可见 [LICENSE](LICENSE)。第三方依赖和预训练权重各自适用其许可条款。

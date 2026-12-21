@@ -1,0 +1,93 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JNDX · 标准网格复核</title>
+<style>
+:root{color-scheme:dark;--teal:#69d7cf;--amber:#ffc383;--grid:#30434f}*{box-sizing:border-box}
+body{margin:0 auto;max-width:1250px;padding:32px 3vw 70px;background:#101b23;color:#e4eef3;font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+h1{font-size:32px;line-height:1.3}h2{font-size:21px;margin:32px 0 10px}h3{margin:14px 0;font-size:16px}p{max-width:1000px;color:#bfd0d9}small{color:#9cb1c0}a{color:var(--teal);margin-right:16px}strong{color:white}
+.head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--grid);padding-bottom:12px;letter-spacing:1px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--grid);border:1px solid var(--grid)}.stats div{background:#152934;padding:14px 20px;color:#b5c8d2}
+b{color:var(--teal);font-weight:600}.stats b{font-size:30px;display:block}
+.gold,.stats .gold{color:var(--amber)}
+.frame{background:#14242e;padding:14px 18px;margin-top:12px;border:1px solid var(--grid)}
+table{width:100%;font-size:14px;border-spacing:0;white-space:nowrap}th,td{text-align:right;border-bottom:1px solid var(--grid);padding:8px 9px}
+th{position:sticky;top:0;background:#243b49;color:#c5d9e4;z-index:2}
+td:first-child,th:first-child{text-align:left}tr:hover{background:#213741}tr.hot{background:#223843}
+.scroll{overflow:auto;max-height:520px}select,input{max-width:100%;font:inherit;color:white;border:1px solid #4b687a;background:#1a3341;padding:6px 10px;border-radius:3px}
+.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+#insight{border-left:3px solid #ffc383;padding-left:15px}
+svg{display:block;width:100%;height:auto}svg text{fill:#bed0dc;font:13px system-ui}.small{font-size:13px}#detail td:nth-last-child(1){white-space:normal;min-width:126px;font-size:12px;color:#aebfc9}
+@media(max-width:720px){.stats{grid-template-columns:1fr}body{padding:14px}h1{font-size:24px}}
+</style>
+<div class="head"><b>LUNGSTATION　 /　 JNDX</b><small>6 例 · 48 个区域 · 单期薄层 CT</small></div>
+<h1>1 mm 重采样如何改变肺气肿定量</h1>
+<p>同一病例的三种计算路径。以原始网格结果作为配对参照，评估处理造成的变化。原始结果未经专家金标准验证。</p>
+<div class="stats" id="totals"></div>
+<h2>逐例 LAA−950% 对照</h2>
+<p>原始列来自原始网格。标准列在 448 × 448 × 416、1 mm 各向同性网格上重新分割、测量。回映列用同一标准肺叶标签，在原始 HU 上重新测量。差值单位为百分点（pp）。</p>
+<div class="scroll" id="main"></div>
+<p>6 例中有 5 例的全流程 LAA 下降。局部平均会让低密度体素与周围组织混合。在第 1 例，最近邻取样与原始值相近，单用线性插值或单用高斯滤波都让 LAA 降至约 6%，叠加后降到约 2.81%。第 4 例的两向跨阈值变化几乎抵消。</p>
+<h2>哪些体素跨过了 −950 HU？</h2>
+<div class="frame"><div class="controls"><select id="subject"></select><span>固定肺区 · 每 5 HU 一组，占该肺区体素百分比</span></div>
+<svg id="density" viewBox="0 0 980 285"></svg>
+<div id="insight"></div><div class="scroll" id="stages"></div>
+</div>
+<p>“转出”是最近邻取样时低于阈值、经高斯和线性处理后达到或高于阈值的体素占比。“转入”方向相反。两者都以标准网格固定肺区为分母。两者相互抵消时，总百分比可能看起来几乎不变。</p>
+<h2>分解总差值</h2><div class="scroll" id="effects"></div>
+<p class="small">采样项为最近邻结果减原始结果。固定原始分割范围后，对高斯滤波开关和最近邻／三线性插值做 2×2 对照，各效应取两种加入顺序的平均值，交互影响均分。分割项为全流程结果减固定标签结果。四项之和等于总差值，分摊方式不是唯一的。独立频带抑制未启用。</p>
+<h2>全部指标与区域</h2>
+<div class="controls"><select id="who"><option value="">全组汇总</option></select><select id="where"></select><input id="find" placeholder="字段、名称或模块"><label><input type="checkbox" id="empty"> 包含缺测</label><small id="n"></small></div>
+<div id="detail" class="scroll"></div>
+<p class="small">全组按三种方法均有值的病例计算。MAE 是相对原始结果的平均绝对差，不是诊断误差。百分比指标按百分点比较。不同方法的分支不按编号强行配对；另附分支分布统计。层号是网格索引，噪声采样窗可能改变解剖位置。</p>
+<h2>质控与使用边界</h2>
+<p>六例均缺重建核、CTDIvol 和 RescaleType 标签。已核对 CT 线性变换及有效覆盖。固定同一份掩膜回放时，六例 826 个区域数值及 1,856 条气道分支记录一致。第 6 例另一份相同标准图像的分割有 27 个体素在右上叶和右中叶之间改变归属，全肺 LAA 一致。</p>
+<p>回映相对原始网格，全肺 LAA 平均绝对差降至 0.056 个百分点，肺容积平均绝对差从 20.05 到 20.96 mL，平均肺密度从 0.77 到 1.21 HU。选择该方法的主要目的为保留原始阈值测量。与原始测量接近不能证明临床准确性。</p>
+<p>标准分割回映时，肺实质用标准肺叶标签和原始密度，气道、血管树和椎旁肌沿用原始网格分割，肺内血管按新肺区重算。气道等数值相同是复用的结果。计数、管壁和小血管分箱仍是研究估算。重建核标签缺失，不能据此归因于厂商核或真实病理差异。此对照不包含双相生理验证。</p>
+<p><a href="all_metrics.csv">全部字段</a><a href="summary.csv">统计汇总</a><a href="regions.csv">分区</a><a href="branches.csv">分支分布</a><a href="laa_mechanisms.csv">阈值分解</a><a href="thresholds.csv">阈值敏感性</a></p>
+<script>
+const D=__DATA__;
+const $=id=>document.getElementById(id),num=(x,n=3)=>x==null?'—':typeof x==='number'?String(+x.toFixed(Math.abs(x)<.01?6:n)):String(x),mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function table(id,names,rows,colors={}){
+ $(id).innerHTML='<table><thead><tr>'+names.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr class="'+(r[0]===$('subject').value?'hot':'')+'">'+r.map((v,i)=>'<td class="'+(colors[i]||'')+'">'+esc(num(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
+}
+const F=D.factors
+for(const f of F)for(const id of ['subject','who'])$(id).add(new Option(f.case,f.case))
+$('totals').innerHTML='<div>全流程 LAA 平均绝对差<b class="gold">'+num(mean(F.map(f=>Math.abs(f.grid_delta))))+' pp</b></div><div>回映 LAA 平均绝对差<b>'+num(mean(F.map(f=>Math.abs(f.mapped_delta))))+' pp</b></div><div>重新分割项最大绝对值<b>'+num(Math.max(...F.map(f=>Math.abs(f.segmentation))))+' pp</b></div>'
+function plot(){
+ const f=F.find(x=>x.case===$('subject').value),c=D.curves[f.case]
+ table('main',['病例','原始 %','标准 %','标准差值','回映 %','回映差值','全肺 Dice'],F.map(r=>[r.case,r.native,r.full,r.grid_delta,r.mapped,r.mapped_delta,r.lung_dice]),{3:'gold',5:'teal'})
+ table('effects',['病例','采样','高斯滤波','线性插值','重新分割','总差值','转出','转入'],F.map(r=>[r.case,r.sampling,r.filter,r.interpolation,r.segmentation,r.grid_delta,r.up,r.down]),{5:'gold'})
+ const curves=[['raw','原始 HU','#73e4d6'],['linear','仅三线性','#9aaeff'],['combined','高斯＋三线性','#ffbe73']]
+ const peak=Math.ceil(Math.max(...curves.flatMap(([k])=>c[k].slice(26,96))))
+ const X=x=>60+(x+1070)*2.53,Y=y=>243-194*y/peak
+ let svg='<rect x="60" y="49" width="'+(X(-950)-60)+'" height="194" fill="#24535b" opacity=".35"/>'
+ for(let j=0;j<=4;j++)svg+='<path d="M60 '+Y(peak*j/4)+'H946" stroke="#314958"/><text x="2" y="'+(Y(peak*j/4)+4)+'">'+num(peak*j/4,2)+'%</text>'
+ for(let j=-1050;j<=-750;j+=50)svg+='<text x="'+(X(j)-16)+'" y="264">'+j+'</text>'
+ svg+='<path d="M'+X(-950)+' 38V244" stroke="#eee" stroke-dasharray="4 4"/><text x="'+(X(-950)+8)+'" y="61">−950 HU</text>'
+ curves.forEach(([k,name,col],i)=>{svg+='<path d="M'+c[k].slice(26,96).map((v,j)=>X(-1067.5+j*5)+' '+Y(v)).join(' L')+'" stroke="'+col+'" fill="none" stroke-width="2.3"/><text x="'+(65+i*200)+'" y="22" style="fill:'+col+'">'+name+'</text>'})
+ $('density').innerHTML=svg
+ $('insight').innerHTML='<p>同一肺区，转出 <strong>'+num(f.up)+' pp</strong>，转入 <strong>'+num(f.down)+' pp</strong>。平均密度 '+num(f.native_mld,1)+' → '+num(f.fixed_mld,1)+' HU，PD15 '+num(f.native_pd15,1)+' → '+num(f.fixed_pd15,1)+' HU。</p>'
+ table('stages',['原始','最近邻','仅三线性','高斯＋最近邻','高斯＋三线性','全流程'],[[f.native,f.nearest,f.linear,f.gaussian_nn,f.both,f.full]])
+}
+const areas=['全肺','左肺','右肺','左上叶','左下叶','右上叶','右中叶','右下叶']
+;[...new Set(D.regional.map(x=>x.region))].forEach((v,i)=>$('where').add(new Option(areas[i],v)))
+function list(){
+ const c=$('who').value,r=$('where').value,q=$('find').value.trim().toLowerCase()
+ const grouped=new Map()
+ const rows=(r==='whole_lung'?D.rows:D.regional).filter(x=>x.region===r&&(!c||x.case===c)&&[x.group,x.key,x.name].join(' ').toLowerCase().includes(q))
+ for(const x of rows){if(!grouped.has(x.key))grouped.set(x.key,[]);grouped.get(x.key).push(x)}
+ let data=[]
+ for(const [k,a] of grouped){
+  const x=a[0],v=a.filter(z=>z.delta!=null&&z.mapped_delta!=null)
+  if(!v.length&&!$('empty').checked)continue
+  const avg=(key,abs=false)=>v.length?mean(v.map(t=>abs?Math.abs(t[key]):t[key])):null
+  const base=[k,x.name,x.unit]
+  data.push(c?[...base,x.native,x.standard,x.delta,x.mapped,x.mapped_delta,x.status]:[...base,v.length,avg('native'),avg('standard'),avg('delta'),avg('delta',true),avg('mapped'),avg('mapped_delta',true),v.length?'':x.status])
+ }
+ $('n').textContent=data.length+' 个字段'
+ table('detail',['字段','名称','单位',...(c?['原始','标准','差值','回映','差值','备注']:['n','原始均值','标准均值','标准偏差均值','标准 MAE','回映均值','回映 MAE','缺测原因'])],data)
+}
+$('subject').onchange=plot
+for(const id of ['who','where','find','empty'])$(id).oninput=list
+plot();list()
+</script></html>

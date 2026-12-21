@@ -1,0 +1,78 @@
+# LungStation 1.7.0 开发指南
+
+[项目概览和界面截图](../README.md) · [Windows 离线版操作说明](OFFLINE.md)
+
+## 源码运行
+
+下列 PowerShell 命令从仓库根目录执行。建议使用独立的 Windows x64 Python 3.11 环境及 Node.js 22。开发环境需要自行准备依赖和权重。已安装离线版的使用者可直接打开程序。
+
+```powershell
+python -m pip install -r LungStation/requirements-build.txt
+Set-Location LungStation
+npm ci
+Copy-Item config.example.json config.json
+Copy-Item models.example.json models.json
+```
+
+首次配置时按实际路径编辑两个 JSON 文件。已有配置时请保留原文件。
+
+| 字段 | 说明 |
+| --- | --- |
+| `config.json → dataRoot` | 本地 DICOM 根目录，建议使用单独的研究数据目录 |
+| `config.json → python` | 能导入 VTK、SimpleITK、pydicom 等模块的 Python 可执行文件绝对路径 |
+| `models.json → python` | 运行 TotalSegmentator 与 nnU-Net 的 Python 3.11 可执行文件绝对路径 |
+| `models.json → weights` | 本地模型根目录，直接包含 `Dataset117_*` 和 `Dataset297_*` 两个目录 |
+
+可以给两个 Python 字段填写同一环境。按相应许可准备 TotalSegmentator 2.18.0 的模型。模型目录下的训练器目录应有 `dataset.json`、`plans.json`、`dataset_fingerprint.json` 及 `fold_0/checkpoint_final.pth`。打包脚本要求每个任务恰好匹配一个模型目录和检查点。
+
+```powershell
+npm start
+```
+
+在开发环境运行 GPU 分割需使用兼容 GPU 的 PyTorch。程序可选择仅 CPU。Med-Atlas 的三维显示还依赖本机图形驱动。仓库中的 Med-Atlas 可选外部处理接口使用 `FA_SKILL_DIR` 定位扩展，肺部定量流程不依赖该扩展。
+
+## 运行测试
+
+下列命令从 `LungStation` 目录执行。无需患者影像即可运行合成测试。
+
+```powershell
+python -m unittest test_contour17 test_boundary16 test_refinement test_preprocess test_qct test_grid_study test_auto test_ct_routes test_rtx
+node test_metrics.mjs
+node test_routes_export.mjs
+Push-Location engine
+python -m unittest discover -s tests
+Pop-Location
+python -m playwright install chromium
+python test_contour_ui17.py
+python test_boundary_ui16.py
+```
+
+- 缺少本地双期扫描、旧版样本、六例结果、预检或网格分析输出时，相关数据回归用例会显示为跳过。
+- `test_routes_export.mjs` 默认验证四种模式的合成结果。提供本地归档后，使用 `--all` 可额外核对 30 份历史结果。
+- `test_editor17.py` 和 `release17.py` 属于本机离线安装验收。需要自行准备授权 DICOM、应用构建目录、存档和可写测试位置。安装验收会执行静默安装。早期带版本号的批处理和报告脚本依赖对应版本的数据布局。
+- 运行 `python ../tools/render_readme.py` 可重新生成三张 README 截图。脚本读取本地 Xel、前端模块与程序生成的体模，在临时目录内建立浏览缓存。该演示使用预设分割，不运行模型。
+
+## 构建 Windows 离线版
+
+```powershell
+npm run build:win
+```
+
+构建脚本需要 Windows x64、可访问的 `rcedit-x64.exe`、Pillow、`curl.exe`，以及具备完整运行库的 Python 3.11 环境。将 `models.json` 指向环境根目录下的 `python.exe`。打包脚本按 `sys.base_prefix` 复制运行库，普通 venv 的解释器和基础环境路径可能不一致。首次构建需要联网下载编译工具及指定版本的 wheel。
+
+1. [prepare_rtx.py](prepare_rtx.py) 下载并校验 PyTorch 2.11.0 和 torchvision 0.26.0 的 CUDA 12.8 Windows wheel。
+2. [bundle_runtime.py](bundle_runtime.py) 收集解释器、依赖、动态库和两套本地模型。
+3. [build_offline.py](build_offline.py) 组装 Electron，检查模型、GPU 运行库和禁止打包的数据文件，调用 [offline.iss](offline.iss) 生成安装包。
+
+输出位于仓库根目录的 `dist/LungStation-Offline-1.7.0-x64.exe` 和同名目录。免安装使用时保留完整目录。开发机的 `config.json`、`models.json`、病例、缓存与结果目录不应加入版本控制。
+
+## 主要模块
+
+| 任务 | 源文件 |
+| --- | --- |
+| 工作站、进程和临时缓存 | [main.js](main.js)、[preload.js](preload.js)、[slice_cache.py](slice_cache.py) |
+| 自动识别和质控 | [ct_routes.py](ct_routes.py)、[preprocess.py](preprocess.py)、[pipeline_qc.py](pipeline_qc.py) |
+| 推理与间距处理 | [segment.py](segment.py)、[automatic.py](automatic.py)、[density_protocol.py](density_protocol.py) |
+| 形态、密度和通气 | [qct.py](qct.py)、[trees.py](trees.py)、[registration.py](registration.py) |
+| 修订与边界检查 | [contour.js](renderer/js/contour.js)、[contour_edits.py](contour_edits.py)、[boundary_analysis.py](boundary_analysis.py) |
+| 参数看板与导出 | [qct.js](renderer/js/qct.js)、[metrics.js](renderer/js/metrics.js)、[routes_export.js](renderer/js/routes_export.js) |

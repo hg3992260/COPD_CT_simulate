@@ -1,0 +1,9 @@
+-r ../requirements.txt
+pefile
+playwright
+openpyxl
+xlsxwriter
+nnunetv2==2.8.1
+TotalSegmentator==2.18.0
+torch==2.11.0
+torchvision==0.26.0
