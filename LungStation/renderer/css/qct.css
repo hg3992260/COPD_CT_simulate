@@ -135,3 +135,8 @@ body.onLung #station x-tab:first-child{background:none;border-color:transparent;
 #qct #editContour{background:#146356;border-color:#459789}
 #qct #contourDialog,#qct #boundaryDialog{background:#081118;width:96vw;max-width:1850px;height:94vh;max-height:96vh;border:1px solid #487584;padding:0;color:#e6f0f6;box-shadow:0 18px 50px #000a}
 #contourDialog::backdrop,#boundaryDialog::backdrop{background:#020810cf}
+#lobeOptions{display:grid;gap:6px;background:#102731;padding:9px;border:1px solid #255061;border-radius:4px}
+#lobeOptions strong{font-size:13px;color:#8de0dc}
+#lobeOptions select{width:100%;min-width:0;box-sizing:border-box}
+#lobeHint{font-size:12px;line-height:1.5;color:#adc1d0}
+#qct #modelBoundary{background:#115965;color:#f0ffff;border:1px solid #308e9c}

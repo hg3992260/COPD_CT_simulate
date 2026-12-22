@@ -19,6 +19,19 @@ export const settings=`
 <option value="bands">频带抑制 · 实验性</option>
 </select>
 <input id="qcExpected" hidden placeholder="厂商 / 机型 / 核名" aria-label="指定核名">
+<div id="lobeOptions">
+ <strong>肺叶分割模型</strong>
+ <select id="lobeMode" aria-label="肺叶分割模型">
+  <option value="fast">3 mm · 快速（默认）</option>
+  <option value="fine">1.5 mm · 精细</option>
+  <option value="dual">双模型对照</option>
+ </select>
+ <select id="lobePrimary" aria-label="主定量与修订模型" hidden>
+  <option value="fast">主 3 mm / 参照 1.5 mm</option>
+  <option value="fine">主 1.5 mm / 参照 3 mm</option>
+ </select>
+ <div id="lobeHint"></div>
+</div>
 <label><input type="checkbox" id="refineQ" checked> 平滑显示与边界对比 2×</label>
 <div id="qcHint"></div>
 <x-button id="qcOnly">仅做质控</x-button>
@@ -26,12 +39,16 @@ export const settings=`
 export const panel=`<dialog id="qcPanel"><div class="qcTop"><strong>计算前质控与标准化</strong><x-button id="qcCsv">导出表格</x-button><x-button id="qcSave">导出 JSON</x-button><x-button id="qcDismiss">关闭</x-button></div><div id="qcBody"></div></dialog>`
 export function options(){
  const profile=get('qcProfile').value
- return {profile,refineLobes:get('refineQ').checked,mode:profile==='native'?'native':get('qcMode').value,policy:get('qcPolicy').value,expected:get('qcExpected').value.trim()}
+ return {profile,lobeMode:get('lobeMode').value,lobePrimary:get('lobePrimary').value,refineLobes:get('refineQ').checked,mode:profile==='native'?'native':get('qcMode').value,policy:get('qcPolicy').value,expected:get('qcExpected').value.trim()}
 }
 export function initQC(reset,current,hasExp){
  let preferred='mapped'
  function sync(){
   const {profile,policy}=options()
+  const lobes=get('lobeMode').value
+  get('lobeOptions').hidden=!get('autoQ').checked
+  get('lobePrimary').hidden=lobes!=='dual'
+  get('lobeHint').textContent=lobes==='dual'?'仅修订主定量轮廓，参照模型保持原始预测。差值为参照减主定量。':lobes==='fine'?'采用 1.5 mm 器官模型，推理用时和显存需求较高。':'模型间距独立于 CT 分析网格。'
   get('refineQ').disabled=!get('autoQ').checked
   const allow=profile==='standard'&&policy!=='bands'&&get('autoQ').checked&&!hasExp()
   const sel=get('qcMode')
@@ -87,6 +104,11 @@ export function openQC(res,error){
    const box=add(b,'div','','qcGrid')
    function pair(k,v){add(box,'span',k);add(box,'div',v)}
    if(q.series){if(q.series.secondaryAxial)pair('ImageType (0008,0008)','ORIGINAL / SECONDARY / AXIAL · 已通过逐层质控');pair('期相与重建',q.series.label);pair('识别依据',q.series.evidence?.join(' / ')||'未发现明确增强或呼吸标记')}
+   if(q.lobeModel){
+    const spec=q.lobeModel
+    pair('肺叶模型',spec.label+' · Dataset'+spec.model+(spec.reference&&phase!=='exp'?' 主定量 / '+spec.referenceLabel+' 参照':''))
+    if(q.modelComparison)pair('参照减主定量','全肺 Dice '+value(q.modelComparison.dice)+' · ΔLAA '+value(q.modelComparison.deltaPP)+' 个百分点 · ΔTLV '+value(q.modelComparison.deltaML)+' mL')
+   }
    pair('扫描设备',q.scanner)
    pair('重建核 / 算法',value(q.kernel)+' / '+value(q.algorithm))
    pair('输入矩阵',xyz(q.inputSize))
@@ -99,7 +121,7 @@ export function openQC(res,error){
    if(q.labelAudit){
     const a=q.labelAudit
     pair('肺叶自动分割','1 mm 标准肺叶回映 · 原始气道与血管')
-    pair('全肺 LAA 原始 → 回映',value(a.nativeLAA)+'% → '+value(a.mappedLAA)+'%　差 '+value(a.delta_pp)+' 个百分点')
+    pair(q.lobeModel?.primary==='fine'?'全肺 LAA 原生 3 mm → 回映 1.5 mm':'全肺 LAA 原始 → 回映',value(a.nativeLAA)+'% → '+value(a.mappedLAA)+'%　差 '+value(a.delta_pp)+' 个百分点')
     pair('全肺 / 五叶 Dice',value(a.lungDice)+' / '+a.lobeDice.map(value).join('　'))
    }
    if(q.analysisSlices)pair('分析层段',q.analysisSlices.join(' – '))

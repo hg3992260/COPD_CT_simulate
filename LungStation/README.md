@@ -1,4 +1,4 @@
-# LungStation 1.7.1 开发指南
+# LungStation 1.8.0 开发指南
 
 [项目概览和界面截图](../README.md) · [Windows 离线版操作说明](OFFLINE.md)
 
@@ -6,7 +6,7 @@
 
 **Windows x64 离线安装包 · 两卷都要下载**
 
-[下载第 1 卷 · .001 · 1.68 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/LungStation-Offline-1.7.1-x64.7z.001)　|　[下载第 2 卷 · .002 · 1.61 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/LungStation-Offline-1.7.1-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.7.1)
+[下载第 1 卷 · .001 · 1.89 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/LungStation-Offline-1.8.0-x64.7z.001)　|　[下载第 2 卷 · .002 · 1.63 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/LungStation-Offline-1.8.0-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.8.0)
 
 将两卷放在同一目录，用 7-Zip 从 `.001` 提取 EXE。核对校验值后安装。详见[安装和校验步骤](../README.md#下载与安装)。
 
@@ -29,7 +29,7 @@ Copy-Item models.example.json models.json
 | `config.json → dataRoot` | 本地 DICOM 根目录，建议使用单独的研究数据目录 |
 | `config.json → python` | 能导入 VTK、SimpleITK、pydicom 等模块的 Python 可执行文件绝对路径 |
 | `models.json → python` | 运行 TotalSegmentator 与 nnU-Net 的 Python 3.11 可执行文件绝对路径 |
-| `models.json → weights` | 本地模型根目录，直接包含 `Dataset117_*` 和 `Dataset297_*` 两个目录 |
+| `models.json → weights` | 本地模型根目录，直接包含 `Dataset117_*`、`Dataset291_*` 和 `Dataset297_*` 三个目录 |
 
 可以给两个 Python 字段填写同一环境。按相应许可准备 TotalSegmentator 2.18.0 的模型。模型目录下的训练器目录应有 `dataset.json`、`plans.json`、`dataset_fingerprint.json` 及 `fold_0/checkpoint_final.pth`。打包脚本要求每个任务恰好匹配一个模型目录和检查点。
 
@@ -44,7 +44,7 @@ npm start
 下列命令从 `LungStation` 目录执行。无需患者影像即可运行合成测试。
 
 ```powershell
-python -m unittest test_import171 test_contour17 test_boundary16 test_refinement test_preprocess test_qct test_grid_study test_auto test_ct_routes test_rtx
+python -m unittest test_lobes18 test_import171 test_contour17 test_boundary16 test_refinement test_preprocess test_qct test_grid_study test_auto test_ct_routes test_rtx
 node test_metrics.mjs
 node test_routes_export.mjs
 Push-Location engine
@@ -58,21 +58,33 @@ python test_boundary_ui16.py
 - 缺少本地双期扫描、旧版样本、六例结果、预检或网格分析输出时，相关数据回归用例会显示为跳过。
 - `test_routes_export.mjs` 默认验证四种模式的合成结果。提供本地归档后，使用 `--all` 可额外核对 30 份历史结果。
 - `test_editor17.py` 和 `release17.py` 属于本机离线安装验收。需要自行准备授权 DICOM、应用构建目录、存档和可写测试位置。安装验收会执行静默安装。早期带版本号的批处理和报告脚本依赖对应版本的数据布局。
-- 运行 `python ../tools/render_readme.py` 可重新生成三张 README 截图。脚本读取本地 Xel、前端模块与程序生成的体模，在临时目录内建立浏览缓存。该演示使用预设分割，不运行模型。
+- 运行 `python ../tools/render_readme.py` 可重新生成四张 README 截图。脚本读取本地 Xel、前端模块与程序生成的体模，在临时目录内建立浏览缓存。该演示使用预设分割，不运行模型。
 
-### 1.7.1 离线验收
+### 1.8.0 模型验收
+
+`segment.py` 使用 TotalSegmentator 2.18.0。快速模式使用 total 快速模型 297。精细模式从 total 的全视野配置中仅选择 291 器官子模型，按 1.5 mm 推理，避免依赖快速模型进行裁剪。缓存中 `fine291.nii.gz` 与 `anatomy.nii.gz` 独立保存。手工修订对 291 使用独立的模型指纹，快速模式兼容原有的 297 修订文件。
+
+```powershell
+$app = "../dist/LungStation-Offline-1.8.0-x64"
+python test_gui18.py $app gpu 19600 check18 "D:\Data\Axial" edit singles
+python test_gui18.py $app gpu 19601 reverse18 "D:\Data\Axial" edit singles reverse
+```
+
+使用新的配置目录和已授权的单序列胸部 CT，需能覆盖 1 mm 标准网格分析，包含完整肺叶、气道与肺血管。可用含 `insp` 和 `uid` 的本地 JSON 指定序列。`reverse` 选择精细主定量。`edit` 测试擦除、撤销、重做和重算。`singles` 用本轮独立生成的预测分别重走快速和精细模式，核验单模式和双模型的定量标签逐体素相同。测试产生的 CSV 和运行记录只保留在本地。
+
+### 导入质控验收
 
 以下示例在本目录执行，需安装 Playwright 和测试依赖。每次运行应使用新的测试目录名和空闲端口。第一项使用合成 DICOM。第二项需要本地授权的单组轴位 CT，目录中只放该组切片，按患者坐标 Z 轴递增排列后与 LPS 体数据一致，ImageType 前三项为 `ORIGINAL / SECONDARY / AXIAL`。
 
 ```powershell
-$app = "../dist/LungStation-Offline-1.7.1-x64"
+$app = "../dist/LungStation-Offline-1.8.0-x64"
 python test_import_ui171.py $app cpu 19744 import-check
 python test_secondary171.py $app gpu 19745 full-check "D:\Data\Axial"
 ```
 
 无独显时将 `gpu` 改为 `cpu`。完整测试从空缓存启动，逐层核对有效 HU 和填充区，回读标签图，分别复算两套边界下八个区域的五项容积与密度值。测试目录 `build/offline` 中的结果仅供本地核验。质控示例截图来自第一项的 `rejected.png`。
 
-在已组装程序目录且完整测试通过后，可用 `python release171.py package full-check` 编译安装包，再用 `python release171.py install D:/` 在独立临时目录静默安装并逐文件核对 SHA-256。验证安装不创建快捷方式及卸载注册表项。测试目录路径写在 `build/offline/installed171.txt`。
+在已组装程序目录且七例完整测试通过后，可用 `python release18.py package check1 check2 check3 check4 check5 check6 check7` 指定七个真实的测试配置目录名并编译安装包，再用 `python release18.py install D:/` 在独立临时目录静默安装并逐文件核对 SHA-256。验证安装不创建快捷方式及卸载注册表项。测试目录路径写在 `build/offline/installed18.txt`。
 
 ## 构建 Windows 离线版
 
@@ -83,10 +95,10 @@ npm run build:win
 构建脚本需要 Windows x64、可访问的 `rcedit-x64.exe`、Pillow、`curl.exe`，以及具备完整运行库的 Python 3.11 环境。将 `models.json` 指向环境根目录下的 `python.exe`。打包脚本按 `sys.base_prefix` 复制运行库，普通 venv 的解释器和基础环境路径可能不一致。首次构建需要联网下载编译工具及指定版本的 wheel。
 
 1. [prepare_rtx.py](prepare_rtx.py) 下载并校验 PyTorch 2.11.0 和 torchvision 0.26.0 的 CUDA 12.8 Windows wheel。
-2. [bundle_runtime.py](bundle_runtime.py) 收集解释器、依赖、动态库和两套本地模型。
+2. [bundle_runtime.py](bundle_runtime.py) 收集解释器、依赖、动态库和三套本地模型。
 3. [build_offline.py](build_offline.py) 组装 Electron，检查模型、GPU 运行库和禁止打包的数据文件，调用 [offline.iss](offline.iss) 生成安装包。
 
-输出位于仓库根目录的 `dist/LungStation-Offline-1.7.1-x64.exe` 和同名目录。免安装使用时保留完整目录。开发机的 `config.json`、`models.json`、病例、缓存与结果目录不应加入版本控制。
+输出位于仓库根目录的 `dist/LungStation-Offline-1.8.0-x64.exe` 和同名目录。免安装使用时保留完整目录。开发机的 `config.json`、`models.json`、病例、缓存与结果目录不应加入版本控制。
 
 ## 主要模块
 

@@ -22,7 +22,7 @@ ${settings}<h4>原始层段 · 从 1 开始</h4><div class="bounds">${['起始�
 <select id="mesh" aria-label="双相配准网格" hidden><option value="0">配准 · 8 × 8 × 4</option>${['80 / 120','50 / 75','35 / 55','24 / 36','18 / 27'].map((s,i)=>'<option value="'+(i+1)+'">配准 '+(i+1)+' · '+s+' mm</option>').join('')}</select>
 ${btn('runQ','开始计算')}
 <h4>参数组</h4><nav id="qnav"></nav></aside>
-<section class="qview"><div id="summary"></div><div id="maskReview" hidden><span id="maskBasis"></span>${btn('editContour','编辑轮廓')}${btn('boundaryView','逐层边界')}${btn('boundaryMetrics','参数差异')}</div><div class="qs"><strong id="figTitle">区域分析</strong><select id="mapQ"></select><select id="planeQ"><option>轴位</option><option>冠状</option><option>矢状</option></select></div>
+<section class="qview"><div id="summary"></div><div id="maskReview" hidden><span id="maskBasis"></span>${btn('modelBoundary','模型对照')}${btn('editContour','编辑轮廓')}${btn('boundaryView','逐层边界')}${btn('boundaryMetrics','参数差异')}</div><div class="qs"><strong id="figTitle">区域分析</strong><select id="mapQ"></select><select id="planeQ"><option>轴位</option><option>冠状</option><option>矢状</option></select></div>
 <div id="preview"></div><div id="sliceTools" hidden><input type="range" id="sliceQ" min="1" aria-label="层号"><small id="sliceNum"></small><select id="blendQ" aria-label="叠加方式"><option value="mix">叠加</option><option value="ct">CT</option><option value="map">图层</option></select>${btn('savePic','保存 PNG')}</div><div id="legend"></div>
 <div id="regional"></div></section>
 <section class="qtable"><div class="qs"><select id="areaQ"></select><input id="findQ" placeholder="搜索全部参数 / 单位"><label><input type="checkbox" id="measured" checked> 有值</label></div><div id="metrics"></div></section>
@@ -120,7 +120,7 @@ function preview(){
  ++generation;clearTimeout(sliceTimer)
  const pic=result.pics?.[layer]?.[plane]
  q('mapQ').hidden=q('planeQ').hidden=!pic
- q('figTitle').textContent=pic?(result.qc?.insp?.manualContour?'手工修订定量':result.boundary?'原始分割定量':'全肺 · '+layer):'分区低密度占比'
+ q('figTitle').textContent=pic?(layer==='ReferenceLobes'?'参照模型 · '+result.modelBoundary.model.referenceLabel:result.qc?.insp?.manualContour?'手工修订定量':result.boundary?'原始分割定量':'全肺 · '+layer):'分区低密度占比'
  if(pic){
   const img=new Image()
   img.src='data:image/png;base64,'+pic
@@ -136,7 +136,7 @@ function preview(){
   q('sliceQ').value=position[plane]+1
   slice()
  }
- q('legend').textContent=live&&layer==='V'?'V · 蓝 ≤50%　白 100%　红 ≥150%':pic?({RawLobes:'绿 左上　黄 左下　红 右上　蓝 右中　紫 右下',Lobes:'绿 左上　黄 左下　红 右上　蓝 右中　紫 右下',Tree:'绿 管腔　黄 管壁　红 动脉　蓝 静脉',LAA:'红 · 低于 −950 HU',PRM:'绿 正常　黄 fSAD　红 Emph　蓝 EE',V:'红 <80%　绿 80–120%　蓝 >120%'})[layer]:'LAA−950%　各区域以自身容积为分母'
+ q('legend').textContent=live&&layer==='V'?'V · 蓝 ≤50%　白 100%　红 ≥150%':pic?({ReferenceLobes:'绿 左上　黄 左下　红 右上　蓝 右中　紫 右下',RawLobes:'绿 左上　黄 左下　红 右上　蓝 右中　紫 右下',Lobes:'绿 左上　黄 左下　红 右上　蓝 右中　紫 右下',Tree:'绿 管腔　黄 管壁　红 动脉　蓝 静脉',LAA:'红 · 低于 −950 HU',PRM:'绿 正常　黄 fSAD　红 Emph　蓝 EE',V:'红 <80%　绿 80–120%　蓝 >120%'})[layer]:'LAA−950%　各区域以自身容积为分母'
 }
 function show(){
  position=result.stack?.center.slice()
@@ -152,6 +152,15 @@ function show(){
  const names=result.boundary?{Lobes:'肺叶 · 平滑显示',RawLobes:'肺叶 · 原始定量',LAA:'LAA · 原始定量',Tree:'气道与血管'}:{}
  const edit=result.qc?.insp?.manualContour
  if(edit){names[result.boundary?'RawLobes':'Lobes']='肺叶 · 修订定量';names.LAA='LAA · 修订定量'}
+ const spec=result.qc?.insp?.lobeModel
+ if(spec){
+  const k=result.boundary?'RawLobes':'Lobes'
+  names[k]=spec.label+(edit?' · 修订定量':' · 主定量')
+  names.ReferenceLobes=spec.referenceLabel+' · 参照'
+ }
+ q('modelBoundary').hidden=!result.modelBoundary
+ q('boundaryView').textContent=result.modelBoundary?'平滑对照':'逐层边界'
+ q('boundaryMetrics').textContent=result.modelBoundary?'平滑差异':'参数差异'
  q('mapQ').replaceChildren(...Object.keys(result.pics||{}).map(k=>new Option(names[k]||k,k)))
  q('editContour').hidden=!(result.stack&&result.editor&&lastRequest&&!lastRequest.case)
  q('boundaryView').hidden=q('boundaryMetrics').hidden=!result.boundary
@@ -162,6 +171,14 @@ function show(){
   const diff=result.boundary.deltaPP
   q('maskBasis').textContent=(edit?'修订 '+edit.slices.length+' 层 · ':'')+'平滑 ΔLAA '+(diff>0?'+':'')+diff.toFixed(4)+' 个百分点'
   q('maskBasis').classList.toggle('warn',Math.abs(diff)>.1)
+ }
+ if(spec){
+  q('maskBasis').textContent=spec.label+' · '+q('maskBasis').textContent
+  if(result.modelBoundary){
+   const d=result.modelBoundary.deltaPP
+   q('maskBasis').textContent=spec.label+(edit?' 已修订':' 主定量')+' · 参照 ΔLAA '+(d>0?'+':'')+d.toFixed(4)+' pp'
+   q('maskBasis').classList.toggle('warn',Math.abs(d)>.1)
+  }
  }
  layer=result.pics?.Lobes?'Lobes':'LAA';q('mapQ').value=layer;q('branches').disabled=!result.branches?.length;q('exportQ').disabled=q('merge').disabled=!keys.length
  preview();table()
@@ -351,6 +368,7 @@ const openContours=initContours(q('contourDialog'),async(correction,z)=>{
 function editAt(z){if(!busy&&result.editor)openContours(result,z)}
 q('editContour').onclick=()=>editAt(position[0])
 const openBoundary=initBoundary(q('boundaryDialog'),areas,csv,editAt)
+q('modelBoundary').onclick=()=>openBoundary(result,true,position[0]+1,true)
 q('boundaryView').onclick=()=>openBoundary(result,true,position[0]+1)
 q('boundaryMetrics').onclick=()=>openBoundary(result,false,position[0]+1)
 q('exportQ').onclick=()=>csv(resultRows(result,source,measure,origin))

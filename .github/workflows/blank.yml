@@ -27,7 +27,7 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install -r ../requirements.txt
       - name: QCT synthetic tests
-        run: python -m unittest test_import171 test_contour17 test_boundary16 test_refinement test_preprocess test_qct test_grid_study test_auto test_ct_routes test_rtx
+        run: python -m unittest test_lobes18 test_import171 test_contour17 test_boundary16 test_refinement test_preprocess test_qct test_grid_study test_auto test_ct_routes test_rtx
       - name: Atlas geometry and presets
         working-directory: LungStation/engine
         run: python -m unittest discover -s tests

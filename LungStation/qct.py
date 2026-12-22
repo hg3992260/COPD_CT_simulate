@@ -49,6 +49,18 @@ def stats(a,m,v):
     return dict(**auto.density(x,sizes),Texture=-np.sum(h*np.log2(h)),ClusterMedian=v*np.median(sizes) if n else 0,TLV=v*x.size,LAAvol=v*(x<-950).sum(),LAA=100*(x<-950).mean(),MLD=x.mean(),
         PD15=np.percentile(x,15),Clusters=n,MaxCluster=v*sizes.max(initial=0))
 
+def lobe_plan(p):
+    if not p.get('auto',True):return None
+    mode=p.get('lobeMode','fast')
+    primary=p.get('lobePrimary','fast') if mode=='dual' else mode
+    if mode not in ('fast','fine','dual') or primary not in ('fast','fine'):
+        raise ValueError('请选择有效的肺叶分割模式和主定量模型')
+    names={'fast':'3 mm','fine':'1.5 mm'}
+    other='fine' if primary=='fast' else 'fast'
+    return dict(mode=mode,primary=primary,label=names[primary],
+        reference=other if mode=='dual' else None,referenceLabel=names[other] if mode=='dual' else None,
+        model=291 if primary=='fine' else 297)
+
 def run(p,prepared=None,*,model_loader=None):
     if p.get('discover'):
         auto.status('正在识别检查、期相与重建类型')
@@ -74,6 +86,7 @@ def run(p,prepared=None,*,model_loader=None):
             raise ValueError('增强期独立分割仅支持全肺，请清空层段')
         pipe.plan(p,{'insp':paired})
     pipe.plan(p,phases)
+    for _,_,quality in phases.values():quality['lobeModel']=lobe_plan(p)
     pipe.section(p,primary[0],primary[0])
     if p.get('preflightOnly'):
         result=dict(qc={k:x[2] for k,x in phases.items()},note='质控完成 · 未启动分割')
@@ -84,6 +97,8 @@ def run(p,prepared=None,*,model_loader=None):
             other=_measure(p,{'insp':paired},None,model_loader,None,secondary=True)
             result['comparisonData']=other['data']
             result['comparisonBranches']=other['branches']
+            if result.get('modelBoundary') and other.get('modelBoundary'):
+                result['modelBoundary']['otherData']=other['modelBoundary']['data']
             if result.get('boundary') and other.get('boundary'):
                 result['boundary']['otherData']=other['boundary']['data']
     if paired:
@@ -113,22 +128,38 @@ def _measure(p,phases,prepared,model_loader,spectral,secondary=False):
     display=None
     automated=p.get('auto',True)
     editor=None
+    spec=lobe_plan(p)
+    reference=None
     if p.get('correction') is not None and not automated:raise ValueError('仅自动分割结果支持肺叶轮廓修订')
     if automated:
         anatomy,tree,*override=(model_loader or auto.model)(img,a,prepared)
-        labels=override[0] if override else density.lung_labels(anatomy)
+        native_labels=override[0] if override else density.lung_labels(anatomy)
+        if override and spec['mode']!='fast':raise ValueError('外部标签不支持自动模型对照')
+        def predict_lobes(which):
+            fine=which=='fine'
+            auto.status(('1.5 mm 精细' if fine else '3 mm 快速')+' · 核对肺叶分割')
+            if mode!='mapped' and not fine:return native_labels,None
+            target=other if mode=='mapped' else img
+            atlas=(model_loader or auto.model)(target,sitk.GetArrayViewFromImage(target),anatomy_only=True,**({'fine':True} if fine else {}))
+            mask=density.transfer(img,other,atlas,otherOK,support) if mode=='mapped' else density.lung_labels(atlas)
+            return mask,atlas
+        if spec['reference']:
+            reference,_ref=predict_lobes(spec['reference'])
+            del _ref
+            reference[sitk.GetArrayViewFromImage(support)==0]=0
+        labels,atlas=predict_lobes(spec['primary'])
         if mode=='mapped':
             auto.status('标准网格分割肺叶 · 回映原始 HU')
-            atlas=(model_loader or auto.model)(other,sitk.GetArrayViewFromImage(other),anatomy_only=True)
-            labels[sitk.GetArrayViewFromImage(support)==0]=0
-            mapped=density.transfer(img,other,atlas,otherOK,support)
+            native_labels[sitk.GetArrayViewFromImage(support)==0]=0
+            mapped=labels
             if p.get('refineLobes',True):
                 display=refine(a,mapped,img,support,q,other,atlas,otherOK,auto.status)
-            q['labelAudit']=density.audit(a,labels,mapped,sp)
+            q['labelAudit']=density.audit(a,native_labels,mapped,sp)
             labels=mapped
             del atlas
         elif p.get('refineLobes',True) and not override:
             display=refine(a,labels,img,support,q,status=auto.status)
+        del native_labels
     elif p.get('masks'):
         for j,name in enumerate(regions[3:],1):
             side,pos,_=name.split('_')
@@ -162,7 +193,8 @@ def _measure(p,phases,prepared,model_loader,spectral,secondary=False):
         jac=sitk.GetArrayFromImage(compute_volume_change_map(img,tx))
         ex=sitk.GetArrayFromImage(moving)
         if automated:
-            exp_anatomy,_=auto.model(moving,ex)
+            if spec['primary']=='fine':exp_anatomy=(model_loader or auto.model)(moving,ex,anatomy_only=True,fine=True)
+            else:exp_anatomy,_=(model_loader or auto.model)(moving,ex)
             el=density.lung_labels(exp_anatomy)
             em=el>0
             del el,exp_anatomy
@@ -241,7 +273,7 @@ def _measure(p,phases,prepared,model_loader,spectral,secondary=False):
 
     out,branches,alternate=quantify(labels)
     pipe.compare(img,other,otherOK,labels,sl,q,regions,out)
-    boundary=None
+    boundary=modelBoundary=None
     if automated:
         q['quantificationMask']='manual' if q.get('manualContour') else 'original'
         maps['Tree']=tree
@@ -258,7 +290,19 @@ def _measure(p,phases,prepared,model_loader,spectral,secondary=False):
                 q['warnings'].append('分析范围内平滑边界与定量分割的 LAA 差异超过 0.1 个百分点，请复核')
             maps['RawLobes']=labels
             maps['Lobes']=display
-    if secondary:return dict(data=out,branches=branches,boundary=boundary)
+        if reference is not None:
+            auto.status('双模型对照 · 同一 CT 网格复算参照参数')
+            instances=q.get('instanceNumbers') if mode!='normalized' else None
+            modelBoundary=compare_labels(img,a,labels,reference,sl,instances)
+            modelBoundary['data'],_,reference_other=quantify(reference)
+            if reference_other:modelBoundary['otherData']=reference_other
+            modelBoundary['model']=spec
+            n,_,m,_,add,_,drop,_,_=modelBoundary['counts']
+            modelBoundary['dice']=1-(add+drop)/(n+m)
+            maps['ReferenceLobes']=reference
+            q['modelComparison']=dict(dice=modelBoundary['dice'],deltaPP=modelBoundary['deltaPP'],deltaML=modelBoundary['deltaML'])
+            if abs(modelBoundary['deltaPP'])>.1:q['warnings'].append('双模型 LAA 差异超过 0.1 个百分点，请复核分歧层面')
+    if secondary:return dict(data=out,branches=branches,boundary=boundary,modelBoundary=modelBoundary)
     pics={}
     z=start+int(np.argmax(lung[sl].sum((1,2))))
     for key,ma in maps.items():
@@ -268,7 +312,7 @@ def _measure(p,phases,prepared,model_loader,spectral,secondary=False):
             rgb=np.repeat(gray[:,:,None],3,2)
             t=ma.take(at,axis)
             colors=np.array([[0,0,0],[49,202,142],[255,193,43],[255,68,55],[60,142,243],[174,107,233]])
-            idx=np.where(t<80,3,np.where(t>120,4,1)) if key=='V' else t.astype(int) if key in ('PRM','Lobes','RawLobes','Tree') else t.astype(int)*3
+            idx=np.where(t<80,3,np.where(t>120,4,1)) if key=='V' else t.astype(int) if key in ('PRM','Lobes','RawLobes','ReferenceLobes','Tree') else t.astype(int)*3
             rgb[t>0]=.4*rgb[t>0]+.6*colors[idx[t>0]]
             im=Image.fromarray(rgb.astype('u1'))
             if axis:im=im.transpose(Image.Transpose.FLIP_TOP_BOTTOM).resize((im.width,max(1,round(im.height*sp[2]/sp[axis-1]))))
@@ -278,7 +322,7 @@ def _measure(p,phases,prepared,model_loader,spectral,secondary=False):
         import slice_cache
         auto.status('生成三视图与逐层浏览缓存')
         stack=slice_cache.save(os.environ['LUNG_VIEW'],a,maps,sp,z)
-    return dict(qc=qc,data=out,editor=editor,boundary=boundary,comparisonData=alternate,pics=pics,stack=stack,branches=branches,note=('手工修订定量 · ' if q.get('manualContour') else '原始分割定量 · ' if automated else '')+('标准网格主分析' if mode=='normalized' else '标准肺叶回映 · 原始 HU 与原始气道血管' if mode=='mapped' else '原始主分析')+' · '+q['profile']+' / '+q['kernelPolicy']+' · '+('自动分割 · 正交估算 · ' if automated else '轴向气道估算 · ' if branches else '')+f'{start+1}–{end} / {len(a)} 层 · Δz {sp[2]:.3f} mm · '+('五叶掩膜' if automated or p.get('masks') else '自动粗分割，需核对')+(' · 需核对双相配准' if p.get('exp') else ''))
+    return dict(qc=qc,data=out,editor=editor,boundary=boundary,modelBoundary=modelBoundary,comparisonData=alternate,pics=pics,stack=stack,branches=branches,note=((('双模型 · 主定量 ' if spec['reference'] else '肺叶 ')+spec['label']+' · ') if spec else '')+('手工修订定量 · ' if q.get('manualContour') else '原始分割定量 · ' if automated else '')+('标准网格主分析' if mode=='normalized' else '标准肺叶回映 · 原始 HU 与原始气道血管' if mode=='mapped' else '原始主分析')+' · '+q['profile']+' / '+q['kernelPolicy']+' · '+('自动分割 · 正交估算 · ' if automated else '轴向气道估算 · ' if branches else '')+f'{start+1}–{end} / {len(a)} 层 · Δz {sp[2]:.3f} mm · '+('五叶掩膜' if automated or p.get('masks') else '自动粗分割，需核对')+(' · 需核对双相配准' if p.get('exp') else ''))
 
 RESULTS=Path(os.environ.get('LUNG_RESULTS',auto.BASE/'results'))
 def sample(case,variant='native'):

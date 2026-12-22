@@ -39,7 +39,9 @@ def read_mask(file,img):
         raise ValueError('分割几何与 CT 不匹配 '+file.name)
     return np.ascontiguousarray(np.asanyarray(m.dataobj).T)
 
-def model(img,vol,prepared=None,*,anatomy_only=False):
+def model(img,vol,prepared=None,*,anatomy_only=False,fine=False):
+    if fine and not anatomy_only:raise ValueError('精细模型仅用于肺叶推理')
+    name='fine291' if fine else 'anatomy'
     f=affine(img)
     if prepared is None:
         h=hashlib.sha256(f.tobytes())
@@ -49,12 +51,15 @@ def model(img,vol,prepared=None,*,anatomy_only=False):
         h.update(np.ascontiguousarray(vol))
         work=Path(os.environ.get('LUNG_CACHE',BASE/'cache'))/'qct'/h.hexdigest()
         work.mkdir(parents=True,exist_ok=True)
-        if (not anatomy_only and not (work/'tree.nii.gz').exists()) or not (work/'anatomy.nii.gz').exists():
+        if (not anatomy_only and not (work/'tree.nii.gz').exists()) or not (work/(name+'.nii.gz')).exists():
             status('生成 CT 输入 · 检测本地计算设备')
-            nib.save(nib.Nifti1Image(vol.T,f),work/'image.nii.gz')
+            if not (work/'image.nii.gz').exists():
+                nib.save(nib.Nifti1Image(vol.T,f),work/'image.tmp.nii.gz')
+                (work/'image.tmp.nii.gz').replace(work/'image.nii.gz')
+            logpath=work/('fine291.log' if fine else 'inference.log')
             cfg=json.loads((BASE/'models.json').read_text(encoding='utf8'))
-            with open(work/'inference.log','w',encoding='utf8') as log:
-                proc=subprocess.Popen([str((BASE/cfg['python']).resolve()),'-B','-X','utf8','-u',str(BASE/'segment.py'),str(work)]+(['--anatomy-only'] if anatomy_only else []),cwd=BASE,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),stdout=subprocess.PIPE,stderr=log,encoding='utf8',errors='replace')
+            with open(logpath,'w',encoding='utf8') as log:
+                proc=subprocess.Popen([str((BASE/cfg['python']).resolve()),'-B','-X','utf8','-u',str(BASE/'segment.py'),str(work)]+(['--anatomy-only'] if anatomy_only else [])+(['--fine'] if fine else []),cwd=BASE,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),stdout=subprocess.PIPE,stderr=log,encoding='utf8',errors='replace')
                 for line in proc.stdout:
                     log.write(line)
                     if line.startswith('RUNTIME '):
@@ -62,16 +67,16 @@ def model(img,vol,prepared=None,*,anatomy_only=False):
                         status('PyTorch '+report['torch']+' · '+(report.get('name') or report['reason']))
                     if line.startswith('DEVICE '):status('GPU 不可用，切换至 CPU' if 'fallback' in line else '计算设备 · '+line.split()[1].upper())
                     if ' start ' in line:
-                        title=line.split()[-1].upper()+' · '+('分割气道、管壁与动静脉' if 'lung_vessels' in line else '分割五肺叶、胸椎与肌肉')
+                        title=line.split()[-1].upper()+' · '+('分割气道、管壁与动静脉' if 'lung_vessels' in line else '1.5 mm 精细 · 分割五肺叶' if fine else '3 mm 快速 · 分割五肺叶、胸椎与肌肉')
                         status(title)
                     if line.startswith('TILES '):
                         _,done,total=line.split()
                         status(f'{title} |{done}/{total} 分块')
                         if done==total:status(title+' · 整理分块预测')
-                if proc.wait():raise RuntimeError('自动分割失败，请检查 '+str(work/'inference.log'))
+                if proc.wait():raise RuntimeError(('1.5 mm 精细分割失败，请核对 Dataset291 权重或改用 3 mm。日志 ' if fine else '自动分割失败，请检查 ')+str(logpath))
     else:work=Path(prepared)
     status('读取分割结果 · 校验空间位置和类别')
-    anatomy=read_mask(work/'anatomy.nii.gz',img)
+    anatomy=read_mask(work/(name+'.nii.gz'),img)
     if anatomy_only:
         if not np.isin(anatomy,[10,11,12,13,14]).any():raise ValueError('标准网格分割无肺区')
         return anatomy

@@ -4,7 +4,7 @@ import subprocess, os, sys
 
 def launch():
     root=Path(__file__).resolve().parent
-    exe=root/'dist'/'LungStation-Offline-1.7.1-x64'/'LungStation.exe'
+    exe=root/'dist'/'LungStation-Offline-1.8.0-x64'/'LungStation.exe'
     station=root/'LungStation'
     args=[str(exe)] if exe.is_file() else [str(station/'node_modules'/'electron'/'dist'/'electron.exe'),'.']
     env=dict(os.environ)

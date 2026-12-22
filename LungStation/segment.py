@@ -9,7 +9,7 @@ def pick_device(torch,requested,report=None):
     if report is not None:report.update(result)
     return result['device']
 
-def infer(cases,anatomy_only=False):
+def infer(cases,anatomy_only=False,*,fine=False):
     cfg=json.loads((base/'models.json').read_text(encoding='utf8'))
     weights=(base/cfg['weights']).resolve()
     home=Path(os.environ.get('LUNG_CACHE',base/'cache'))/'modelhome'
@@ -36,8 +36,18 @@ def infer(cases,anatomy_only=False):
                 print('TILES',self.done,self.tiles,file=sys.__stdout__,flush=True)
             return super().update(n)
     prediction.tqdm=TileCounter
+    if fine:
+        # Only the full-field organ network contains the five lobe labels.
+        # Avoid roi_subset, which would use a coarse localization mask.
+        original_config=api.get_task_config
+        def organs(*args,**kwargs):
+            cfg=original_config(*args,**kwargs).copy()
+            if 291 not in cfg['task_id']:raise RuntimeError('未找到 1.5 mm 器官模型')
+            cfg['task_id']=[291]
+            return cfg
+        api.get_task_config=organs
     def require_local(task,*args,**kwargs):
-        if int(task) not in (117,297) or not any(weights.glob(f'Dataset{int(task):03d}_*/*/fold_0/checkpoint_final.pth')):
+        if int(task) not in ((291,) if fine else (117,297)) or not any(weights.glob(f'Dataset{int(task):03d}_*/*/fold_0/checkpoint_final.pth')):
             raise FileNotFoundError(f'缺少本地模型 {task}，请重新安装完整离线包')
     api.download_pretrained_weights=require_local
     api.send_usage_stats=lambda *args,**kw:None
@@ -46,7 +56,8 @@ def infer(cases,anatomy_only=False):
     print('RUNTIME '+json.dumps(report,ensure_ascii=False),flush=True)
     if device=='gpu':torch.cuda.set_device(report['index'])
     print('DEVICE',device,flush=True)
-    for task,filename in [('total','anatomy'),('lung_vessels','tree')]:
+    tasks=[('total','fine291')] if fine else [('total','anatomy'),('lung_vessels','tree')]
+    for task,filename in tasks:
         if anatomy_only and task=='lung_vessels':continue
         for loc in cases:
             path=Path(loc)
@@ -56,7 +67,7 @@ def infer(cases,anatomy_only=False):
             print(path.name,task,'start',device,flush=True)
             tmp=path/(filename+'.tmp.nii.gz')
             def predict():
-                api.totalsegmentator(path/'image.nii.gz',tmp,task=task,ml=True,fast=task=='total',quiet=True,
+                api.totalsegmentator(path/'image.nii.gz',tmp,task=task,ml=True,fast=task=='total' and not fine,quiet=True,
                     nr_thr_saving=1,nr_thr_resamp=1,device=('gpu:'+str(report['index'])) if device=='gpu' else 'cpu')
             try:predict()
             except (RuntimeError,AssertionError,OSError) as exc:
@@ -76,4 +87,4 @@ def infer(cases,anatomy_only=False):
             (path/(filename+'.device')).write_text(device,encoding='ascii')
             if device=='gpu':torch.cuda.empty_cache()
             print(path.name,task,round(time.time()-start,2),device,flush=True)
-if __name__=='__main__':infer([x for x in sys.argv[1:] if x!='--anatomy-only'],'--anatomy-only' in sys.argv)
+if __name__=='__main__':infer([x for x in sys.argv[1:] if x not in ('--anatomy-only','--fine')],'--anatomy-only' in sys.argv,fine='--fine' in sys.argv)

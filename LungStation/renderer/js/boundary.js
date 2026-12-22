@@ -55,13 +55,13 @@ const rank=()=>item.slices.map((row,i)=>i).sort((a,b)=>Math.abs(item.slices[b].p
 function updateStats(){
  const c=item.counts
  $('stats').innerHTML=[
-  [titles[6]+' → 平滑 · LAA−950%',fmt(100*c[1]/c[0])+' → '+fmt(100*c[3]/c[2])],
+  [titles[6]+' → '+(item.model?titles[7]:'平滑')+' · LAA−950%',fmt(100*c[1]/c[0])+' → '+fmt(100*c[3]/c[2])],
   ['差值 / 百分点',sg(item.deltaPP,5)],['低密度体积变化',sg(item.deltaLowML,3)+' mL'],
   ['肺容积变化',sg(item.deltaML,3)+' mL'],['纳入 / 移出 / 叶间改判（体素）',[c[4],c[6],c[8]].join(' / ')]
  ].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')
  const normalized=result.qc.insp.mode==='normalized'
  txt('viewHead',(normalized?'标准网格':'原始 HU')+' · 第 '+low+'–'+high+' 层')
- txt('ta',titles[6]+' · 定量');txt('tb','平滑分割 · 显示')
+ txt('ta',item.model?titles[6]:titles[6]+' · 定量');txt('tb',item.model?titles[7]+' · 参照':'平滑分割 · 显示')
  txt('effects','分析范围内，新增低密度 '+c[5]+' 个体素，移出低密度 '+c[7]+' 个体素。分子贡献 '+sg(item.lowPP,6)+' 个百分点，分母贡献 '+sg(item.volumePP,6)+' 个百分点。叶间改判不改变全肺体素数。')
 }
 function chart(){
@@ -92,7 +92,7 @@ function load(i){
  for(const el of panels)el.getContext('2d').clearRect(0,0,w,h)
  timer=setTimeout(async()=>{
   try{
-   const raw=await window.lung.slice(['Boundary',0,row.index-1,''])
+   const raw=await window.lung.slice([item.model?'ModelBoundary':'Boundary',0,row.index-1,''])
    if(token!==lastToken)return
    if(!raw)throw Error('本层影像不可用，请重新计算')
    const bytes=Uint8Array.from(atob(raw),c=>c.charCodeAt(0))
@@ -217,6 +217,7 @@ function getRows(data,comparison,series){
  }
  return all
 }
+const smoothDisclaimer=$('disclaimer').textContent
 const titles=['序列','区域','参数','名称','单位','参数组','原始分割','平滑分割','差值','相对变化 %']
 function metrics(){
  const r=$('region').value,s=$('filter').value.toLowerCase()
@@ -236,15 +237,23 @@ function tab(show){
 $('layers').onclick=()=>tab(true);$('numbers').onclick=()=>tab(false)
 $('done').onclick=()=>dialog.close()
 $('exportRows').onclick=()=>csv([titles,...rows])
-$('exportSlices').onclick=()=>csv([['层号','DICOM 实例','Z mm',titles[6]+'体素',titles[6]+'低密度','平滑体素','平滑低密度','纳入','纳入低密度','移出','移出低密度','叶间改判','贡献 / 百分点'],...item.slices.map(r=>[r.index,r.instance,r.z,...r.counts,r.pp])])
+$('exportSlices').onclick=()=>csv([['层号','DICOM 实例','Z mm',titles[6]+'体素',titles[6]+'低密度',titles[7]+'体素',titles[7]+'低密度','纳入','纳入低密度','移出','移出低密度','叶间改判','贡献 / 百分点'],...item.slices.map(r=>[r.index,r.instance,r.z,...r.counts,r.pp])])
 dialog.addEventListener('close',()=>{
  clearTimeout(timer);lastToken++;ct=A=B=result=rows=item=null;cursor=drag=null;plain=false
  for(const c of [...panels,...originals])c.width=1
  $('metrics').replaceChildren()
 })
-return (res,images,position)=>{
- result=res;item=res.boundary
+return (res,images,position,models=false)=>{
+ result=res;item=models?res.modelBoundary:res.boundary
  titles[6]=res.qc?.insp?.manualContour?'修订分割':'原始分割'
+ titles[7]='平滑分割'
+ if(models){
+  titles[6]=item.model.label+(res.qc.insp.manualContour?' 修订':' 主定量')
+  titles[7]=item.model.referenceLabel
+ }
+ root.querySelector('h1').textContent=models?'双模型对照':'肺叶边界复核'
+ txt('toEditor',models?'修订 '+item.model.label:'编辑轮廓')
+ txt('disclaimer',models?'差值为参照减主定量，百分数差为百分点。全肺 Dice '+item.dice.toFixed(4)+'。仅主定量可修订。两套分割共享 CT 和气道血管结果。'+(res.workflow==='respiratory'?'配准及呼气掩膜固定，比较吸气肺区变化。':'')+'图像显示主序列选定层段。':smoothDisclaimer)
  $('toEditor').hidden=!(res.editor&&edit)
  $('toEditor').onclick=()=>{const z=item.slices[idx].index-1;dialog.close();edit(z)}
  low=item.slices[0].index;high=item.slices.at(-1).index

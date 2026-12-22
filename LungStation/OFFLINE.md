@@ -1,22 +1,32 @@
-LungStation Offline 1.7.1 · Windows x64
+LungStation Offline 1.8.0 · Windows x64
 
 **Windows x64 离线安装包 · 两卷都要下载**
 
-[下载第 1 卷 · .001 · 1.68 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/LungStation-Offline-1.7.1-x64.7z.001)　|　[下载第 2 卷 · .002 · 1.61 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/LungStation-Offline-1.7.1-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.7.1)
+[下载第 1 卷 · .001](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/LungStation-Offline-1.8.0-x64.7z.001)　|　[下载第 2 卷 · .002](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/LungStation-Offline-1.8.0-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.8.0)
 
-1. 将 `LungStation-Offline-1.7.1-x64.7z.001` 和 `LungStation-Offline-1.7.1-x64.7z.002` 保存在**同一文件夹**，保留原文件名。若浏览器自动添加了 `(1)` 或其他后缀，请先恢复文件名。
+1. 将 `LungStation-Offline-1.8.0-x64.7z.001` 和 `LungStation-Offline-1.8.0-x64.7z.002` 保存在**同一文件夹**，保留原文件名。若浏览器自动添加了 `(1)` 或其他后缀，请先恢复文件名。
 2. 使用 [7-Zip](https://www.7-zip.org/) 打开 **`.001`**，选择“提取”。7-Zip 会自动读取第二卷。`.002` 无需单独解压。GitHub 自动提供的 `Source code` 压缩包仅含源码。
-3. 提取后应得到 `LungStation-Offline-1.7.1-x64.exe`。安装程序未做数字签名，运行前建议按下方说明核对 SHA-256。
-4. 先退出旧版程序。双击 EXE 安装，再从开始菜单打开 **LungStation Offline**。下载、解压与安装文件若放在同一磁盘，建议至少预留 **15 GB**，另为 DICOM 数据和计算缓存留出空间。
+3. 提取后应得到 `LungStation-Offline-1.8.0-x64.exe`。安装程序未做数字签名，运行前建议按下方说明核对 SHA-256。
+4. 先退出旧版程序。双击 EXE 安装，再从开始菜单打开 **LungStation Offline 1.8**。下载、解压与安装文件若放在同一磁盘，建议至少预留 **15 GB**，另为 DICOM 数据和计算缓存留出空间。
 5. 在 **Med-Atlas** 选择本地 DICOM 目录，切换到 **肺部 CT 参数看板**，核对序列后开始计算。
 
-[查看 PowerShell 校验方法](https://github.com/hg3992260/COPD_CT_simulate/blob/v1.7.1/README.md#下载与安装)
+[查看 PowerShell 校验方法](https://github.com/hg3992260/COPD_CT_simulate/blob/v1.8.0/README.md#下载与安装)
 
-安装包已包含 Python、PyTorch、CUDA 运行库和模型权重，安装和计算支持离线使用。“启动本地计算引擎”表示正在启动随软件安装的计算进程。使用 NVIDIA GPU 需要兼容的显卡驱动。没有独显时可选择“仅 CPU”。
+安装包已包含 Python、PyTorch、CUDA 运行库和模型权重，安装和计算支持离线使用。“正在启动内置计算引擎”表示正在启动随软件安装的计算进程。使用 NVIDIA GPU 需要兼容的显卡驱动。没有独显时可选择“仅 CPU”。
+
+肺叶分割模式
+
+在肺部 CT 参数看板的计算前质控中选择模型。3 mm 快速为默认模式。1.5 mm 精细使用全视野器官模型。模型间距与 CT 分析网格可分别设置。双模型对照会增加计算时间，首次运行请等待两个模型都完成。
+
+选择双模型对照后，指定主定量模型。点击“模型对照”查看三幅同步图像，通过“参数差异”或逐层 CSV 检查参照减主定量的变化。修订仅作用于主定量，参照不变。2× 平滑显示另有独立对照。吸呼双相中固定配准及呼气肺掩膜，模型差值反映吸气掩膜的变化。
+
+更换主定量或退出前请先保存修订。再次导入时需匹配影像、网格、模型和自动分割结果。模型间 Dice 只能评估一致性。纵向研究请保持同一分割方案。
+
+安装包包含 297、291、117 三套本地模型，无需额外下载。分卷下载时须使用同一版本的两卷。请从 1.8 目录或最新快捷方式启动，避免打开旧版。
 
 若已取得完整的免安装目录，请保留 LungStation.exe 旁的全部文件。
 
-1.7.1 导入质控　ImageType 前三项为 ORIGINAL / SECONDARY / AXIAL 的单帧 CT 通过逐层几何和 HU 检查后可用于定量，质控报告会提醒复核重建来源。DERIVED、定位像、MPR 和 MIP 仍会拦截。若没有可用序列，质控窗口列出各序列号、文件数和拒绝原因。部分通过时，在看板左侧展开“未纳入”查看其他组的原因。
+导入质控　ImageType 前三项为 ORIGINAL / SECONDARY / AXIAL 的单帧 CT 通过逐层几何和 HU 检查后可用于定量，质控报告会提醒复核重建来源。DERIVED、定位像、MPR 和 MIP 仍会拦截。若没有可用序列，质控窗口列出各序列号、文件数和拒绝原因。部分通过时，在看板左侧展开“未纳入”查看其他组的原因。
 
 左侧 Med-Atlas 选择工作目录后，切到肺部 CT 参数看板会自动识别其中的 CT 序列。可用“浏览 Atlas 序列”选取单个序列，或用“主序列目录”选择其他解压目录。为查看同一检查内的全部组合，请选包含各序列的上级目录。仅导入一个序列时，可通过“主序列目录”先查看识别结果。“取 Atlas 序列”会限制到当前所选序列。
 

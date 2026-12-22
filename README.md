@@ -1,22 +1,42 @@
 # LungStation · COPD CT
 
 [![CI](https://github.com/hg3992260/COPD_CT_simulate/actions/workflows/blank.yml/badge.svg)](https://github.com/hg3992260/COPD_CT_simulate/actions/workflows/blank.yml)
-![Version](https://img.shields.io/badge/version-1.7.1-137a7f)
+![Version](https://img.shields.io/badge/version-1.8.0-137a7f)
 ![Offline](https://img.shields.io/badge/Windows_x64-CPU_%7C_NVIDIA_GPU-235068)
 
-**LungStation 1.7.1** 是一款在本机运行的肺部 CT 科研工作站。通过 Med-Atlas 浏览 DICOM，在肺部 CT 参数看板完成质控、自动分割、定量及逐层轮廓修订。支持单期、吸呼双期、能谱对照和增强多期。
+**LungStation 1.8.0** 是一款在本机运行的肺部 CT 科研工作站。通过 Med-Atlas 浏览 DICOM，在肺部 CT 参数看板完成质控、自动分割、定量及逐层轮廓修订。支持单期、吸呼双期、能谱对照和增强多期。
 
 *Offline chest CT research workstation with DICOM browsing, quantitative analysis, paired registration and editable lung contours.*
 
 **Windows x64 离线安装包 · 两卷都要下载**
 
-[下载第 1 卷 · .001 · 1.68 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/LungStation-Offline-1.7.1-x64.7z.001)　|　[下载第 2 卷 · .002 · 1.61 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/LungStation-Offline-1.7.1-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.7.1)
+[下载第 1 卷 · .001 · 1.89 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/LungStation-Offline-1.8.0-x64.7z.001)　|　[下载第 2 卷 · .002 · 1.63 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/LungStation-Offline-1.8.0-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.8.0)
 
 [下载与安装](#下载与安装) · [源码运行与构建](LungStation/README.md) · [离线版使用说明](LungStation/OFFLINE.md) · [轮廓编辑](#编辑肺组织轮廓) · [旧版热力图工具](legacy/README.md)
 
 ![肺部 CT 参数看板，显示合成五肺叶掩膜、分区统计和参数列表](docs/images/dashboard.png)
 
 > 下方质控示例使用合成 DICOM。其余截图由[演示脚本](tools/render_readme.py)用合成体模和预设肺叶标签在实际界面中生成。数值用于说明操作流程，不能用于评估模型精度。项目仅供科研，未经临床诊断验证。
+
+## 1.8.0 肺叶分割与双模型对照
+
+在 **肺部 CT 参数看板 → 计算前质控 → 肺叶分割模型** 选择模式。默认使用 3 mm 快速模型。模型间距与 CT 分析网格分别设置，1.5 mm 精细模型的名称描述推理间距，精度仍需按具体数据验证。
+
+| 模式 | 肺叶模型 | 定量与编辑 |
+| --- | --- | --- |
+| 3 mm 快速 | TotalSegmentator Dataset297 | 默认，保留既往定量流程 |
+| 1.5 mm 精细 | TotalSegmentator Dataset291 器官模型 | 使用全视野预测的五肺叶，允许手工修订 |
+| 双模型对照 | 两套肺叶预测独立生成 | 选择 3 mm 或 1.5 mm 作为主定量，另一套保持自动预测 |
+
+![合成体模上的双模型对照，左侧为主定量，中间为未修改的参照，右侧标出边界变化](docs/images/models.png)
+
+1. 选择自动分割和双模型对照，核对主定量后点击 **开始计算**。工作站沿用同一份 CT、气道和血管分割。原生网格上的辅助解剖分析仍使用 Dataset297。气道和肺血管由 Dataset117 生成。
+2. 点击 **模型对照**，逐层比较两套定量轮廓。右侧可切换体素变化、低于 −950 HU 的变化和双线叠加。点击贡献曲线或最大贡献按钮可定位争议层。全肺 Dice 表示两个模型间的重合程度，无法直接判定哪个更准确。
+3. 进入 **参数差异** 按区域筛选，使用 **逐层 CSV** 和 **差异 CSV** 导出。双模型差值按参照减当前主定量计算，百分数之差以百分点表示。常规表格附带 `lobe_mode`、`lobe_dataset`、`lobe_reference`、`lobe_reference_value` 和 `lobe_reference_minus_primary`，与增强或能谱的序列对照分开。
+4. 从对照页进入修订，编辑当前主定量轮廓后应用并重算。参照标签保持不变。若要切换主定量，请先保存修订文件，再更改模型并重新计算。修订文件需匹配原始影像、网格、模型及自动分割。
+5. 勾选 2× 平滑后，还可通过 **平滑对照** 和 **平滑差异** 单独检查显示层。关闭平滑仍可进行双模型对照。吸呼双相中复用本次配准和呼气掩膜，双模型比较仅切换吸气肺区。对照图像显示主序列选定层段。
+
+纵向研究建议保持模型、重建核和定量网格一致。切换模型可能改变 LAA−950%、肺叶体积及肺内血管统计。双模型会增加计算耗时与临时磁盘占用。
 
 ## 1.7.1 导入质控修复
 
@@ -63,7 +83,7 @@
 
 ![逐层边界复核，原始定量、平滑显示和改变的体素并排显示，下方显示每层对全局差值的贡献](docs/images/boundary.png)
 
-默认使用未平滑的自动分割定量，应用修订后改用修订掩膜。显示层可使用三轴 2 倍采样和类别投票。切换显示图层不会改变定量结果。
+默认使用未平滑的主模型自动分割定量，应用修订后改用修订掩膜。显示层可使用三轴 2 倍采样和类别投票。切换显示图层不会改变定量结果。
 
 - **逐层边界** 同步浏览定量掩膜、平滑掩膜和变动体素，可定位对全局 LAA 差值贡献最大的层。
 - **参数差异** 按区域比较平滑与当前定量的结果。百分数的绝对差以百分点表示。
@@ -84,18 +104,18 @@
 
 **Windows x64 离线安装包 · 两卷都要下载**
 
-[下载第 1 卷 · .001 · 1.68 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/LungStation-Offline-1.7.1-x64.7z.001)　|　[下载第 2 卷 · .002 · 1.61 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/LungStation-Offline-1.7.1-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.7.1)
+[下载第 1 卷 · .001 · 1.89 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/LungStation-Offline-1.8.0-x64.7z.001)　|　[下载第 2 卷 · .002 · 1.63 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/LungStation-Offline-1.8.0-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.8.0)
 
-1. 将 `LungStation-Offline-1.7.1-x64.7z.001` 和 `LungStation-Offline-1.7.1-x64.7z.002` 保存在**同一文件夹**，保留原文件名。若浏览器自动添加了 `(1)` 或其他后缀，请先恢复文件名。
+1. 将 `LungStation-Offline-1.8.0-x64.7z.001` 和 `LungStation-Offline-1.8.0-x64.7z.002` 保存在**同一文件夹**，保留原文件名。若浏览器自动添加了 `(1)` 或其他后缀，请先恢复文件名。
 2. 使用 [7-Zip](https://www.7-zip.org/) 打开 **`.001`**，选择“提取”。7-Zip 会自动读取第二卷。`.002` 无需单独解压。GitHub 自动提供的 `Source code` 压缩包仅含源码。
-3. 提取后应得到 `LungStation-Offline-1.7.1-x64.exe`，大小为 **3,287,489,103 字节**。安装程序未做数字签名，运行前建议按下方说明核对 SHA-256。
-4. 先退出旧版程序。双击 EXE 安装，再从开始菜单打开 **LungStation Offline**。下载、解压与安装文件若放在同一磁盘，建议至少预留 **15 GB**，另为 DICOM 数据和计算缓存留出空间。
+3. 提取后应得到 `LungStation-Offline-1.8.0-x64.exe`，大小为 **3,519,651,249 字节**。安装程序未做数字签名，运行前建议按下方说明核对 SHA-256。
+4. 先退出旧版程序。双击 EXE 安装，再从开始菜单打开 **LungStation Offline 1.8**。下载、解压与安装文件若放在同一磁盘，建议至少预留 **15 GB**，另为 DICOM 数据和计算缓存留出空间。
 5. 在 **Med-Atlas** 选择本地 DICOM 目录，切换到 **肺部 CT 参数看板**，核对序列后开始计算。
 
 <details>
 <summary>在 Windows PowerShell 中核对 SHA-256</summary>
 
-将 [SHA256SUMS.txt](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/SHA256SUMS.txt) 与两卷及解压出的 EXE 放在同一目录。在该目录打开 PowerShell，执行以下命令。
+将 [SHA256SUMS.txt](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/SHA256SUMS.txt) 与两卷及解压出的 EXE 放在同一目录。在该目录打开 PowerShell，执行以下命令。
 
 ```powershell
 Get-Content -LiteralPath .\SHA256SUMS.txt | ForEach-Object {
@@ -109,7 +129,7 @@ Get-Content -LiteralPath .\SHA256SUMS.txt | ForEach-Object {
 三项均显示“通过”后再安装。若某一卷失败，请重新下载该卷并重新解压。原始 EXE 的 SHA-256 为
 
 ```text
-a61654ef480485f5f6d5ef283fa6bdfb754129ef2d8a9c7b5ae727293797d547
+067edf86dd6017291b6bb2fbd8c8497c1be8a3834ca57e679699e959b38f21ee
 ```
 
 </details>

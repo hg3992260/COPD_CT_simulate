@@ -29,6 +29,10 @@ def render(root,info,k,axis,index,overlay):
         label='RawLobes' if 'RawLobes' in info['layers'] else 'Lobes'
         data=[np.load(root/(key+'.npy'),mmap_mode='r')[index].tobytes() for key in ('HU',label)]
         return base64.b64encode(b''.join(data)).decode('ascii')
+    if k=='ModelBoundary' and axis==0 and 0<=index<info['shape'][0] and 'ReferenceLobes' in info['layers']:
+        label='RawLobes' if 'RawLobes' in info['layers'] else 'Lobes'
+        def plane_at(key):return np.load(root/(key+'.npy'),mmap_mode='r')[index]
+        return base64.b64encode(plane_at('HU').tobytes()+(plane_at(label)+6*plane_at('ReferenceLobes')).tobytes()).decode('ascii')
     if k=='Boundary' and axis==0 and 0<=index<info['shape'][0] and 'RawLobes' in info['layers']:
         def frame(key):return np.load(root/(key+'.npy'),mmap_mode='r')[index]
         return base64.b64encode(frame('HU').tobytes()+(frame('RawLobes')+6*frame('Lobes')).tobytes()).decode('ascii')

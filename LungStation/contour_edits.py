@@ -37,7 +37,9 @@ def apply(original,valid,request,key,first,end):
     return edited
 
 def revise(img,ds,hu,labels,display,support,q,request,first,end):
-    key=fingerprint(img,ds.get('SeriesInstanceUID',''),hu,labels)
+    series=ds.get('SeriesInstanceUID','')
+    if (q.get('lobeModel') or {}).get('primary')=='fine':series=str(series)+'|291'
+    key=fingerprint(img,series,hu,labels)
     info=dict(format=FORMAT,key=key,runs=[])
     if request is None:return labels,display,info
     corrected=apply(labels,sitk.GetArrayViewFromImage(support),request,key,first,end)

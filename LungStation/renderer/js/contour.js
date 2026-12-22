@@ -296,7 +296,7 @@ export function initContours(dialog,apply){
   applied=group(meta);draft=applied;undo=[];redo=[];plain=false
   canvas.width=w;canvas.height=h
   for(const id of ['slider','z']){$(id).min=lo+1;$(id).max=hi+1}
-  txt('range','/ '+(hi+1)+' 层')
+  txt('range','/ '+(hi+1)+' 层'+(result.qc.insp.lobeModel?' · '+result.qc.insp.lobeModel.label+' 主定量':''))
   $('lines').value='both';$('lobe').value='0';$('radius').oninput()
   select('drag');dialog.showModal();$('fit').click();load(at)
  }

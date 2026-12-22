@@ -9,7 +9,7 @@ import pefile
 ROOT=Path(__file__).resolve().parent
 SRC=Path(sys.base_prefix)
 SITE=SRC/'Lib/site-packages'
-DEST=ROOT.parent/'dist/LungStation-Offline-1.7.1-x64/resources'
+DEST=ROOT.parent/'dist/LungStation-Offline-1.8.0-x64/resources'
 RT=DEST/'runtime'
 LIB=RT/'Lib/site-packages'
 WEIGHTS=DEST/'weights'
@@ -79,7 +79,7 @@ def runtime():
             if src.is_file():cp(src,LIB/rel)
         print('copied',name,flush=True)
     (RT/'versions.json').write_text(json.dumps(pkgs,indent=2,sort_keys=True))
-    for task in (117,297):
+    for task in (117,291,297):
         model,=Path(CFG['weights']).glob('Dataset%d_*'%task)
         checkpoint,=model.glob('*/fold_0/checkpoint_final.pth')
         folder=checkpoint.parent.parent

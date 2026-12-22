@@ -62,9 +62,14 @@ def fixture(folder):
     def source(*args):
         return img,{},dict(scanner='Phantom',kernel='Synthetic',algorithm='',warnings=[],thickness=4)
     def model(*args,**kwargs):
+        if kwargs.get('fine'):
+            # Two deterministic boundaries on the same phantom for UI review.
+            y,x=np.indices(labels.shape[1:])
+            shifted=labels[:,y,np.clip(x+(4*np.cos(y/24)).round().astype(int),0,labels.shape[2]-1)]
+            return np.where(shifted,shifted+9,0)
         return np.where(labels,labels+9,0),np.zeros_like(labels)
     with patch.dict(os.environ,LUNG_VIEW=str(folder)),patch('qct.pp.read_series',side_effect=source),patch('qct.auto.analyze',return_value=[]):
-        res=qct.run(dict(insp='phantom',profile='native',refineLobes=True),model_loader=model)
+        res=qct.run(dict(insp='phantom',profile='native',refineLobes=True,lobeMode='dual'),model_loader=model)
     res['pics'].pop('Tree',None)
     return json.loads(json.dumps(res,default=float)),labels
 
@@ -90,6 +95,7 @@ window.demo=res=>{
  q('atlasPath').textContent='Phantom  ·  53 层'
  q('workflow').value='single'
  q('routeInfo').textContent='单期肺 CT · 合成数据'
+ q('lobeMode').value='dual'
  q('qcProfile').value='native'
  q('qcMode').value='native'
  controls()
@@ -114,6 +120,13 @@ window.demo=res=>{
     def shot(name):
         page.screenshot(path=str(OUT/(name+'.png')),animations='disabled')
     shot('dashboard')
+    page.locator('#modelBoundary').click(timeout=4500)
+    wait("document.querySelector('#boundaryDialog>div').shadowRoot.querySelector('#msg').textContent===''")
+    shot('models')
+    page.locator('#boundaryDialog #numbers').click()
+    assert page.locator('#boundaryDialog #metrics tbody tr').count()>30
+    page.locator('#boundaryDialog #done').click()
+    page.wait_for_timeout(200)
     page.locator('#boundaryView').click(timeout=4500)
     wait("document.querySelector('#boundaryDialog>div').shadowRoot.querySelector('#msg').textContent===''")
     shot('boundary')
