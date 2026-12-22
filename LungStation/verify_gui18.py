@@ -80,6 +80,16 @@ def review(page,profile,device,args,primary,click,wait,idle,run):
     end()
     click('#boundaryView');ready()
     assert '平滑' in bd('tb').inner_text()
+    # Reopen in the same turn, before the native dialog posts its close event.
+    for target in ('modelBoundary','boundaryView'):
+        assert page.evaluate("""async id=>{
+            br.querySelector('#done').click()
+            await document.getElementById(id).onclick()
+            return document.getElementById('boundaryDialog').open
+        }""",target)
+        ready()
+        assert page.evaluate("br.querySelector('figure canvas').width")==w
+        assert ('参照' if target=='modelBoundary' else '平滑') in bd('tb').inner_text()
     end()
     stats={'primary':primary,'hashes':original,'measurements':len(rows),'slices':count,'devices':dev}
     for role,k,i in [('main','RawLobes',5),('reference','ReferenceLobes',6)]:

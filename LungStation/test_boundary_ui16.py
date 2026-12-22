@@ -16,9 +16,20 @@ with sync_playwright() as pw:
       const open=initBoundary(dialog,{whole_lung:'全肺'},r=>window.csv=r)
       const data=(LAA)=>({whole_lung:{TLV:30,LAA}})
       const counts=[10,1,10,2,1,1,1,0,0]
-      open({data:data(10),comparisonData:data(20),qc:{insp:{mode:'mapped'}},stack:{shape:[3,2,2]},
+      window.lung={slice:async ([name])=>{window.lastPlane=name;return btoa('\\0'.repeat(20))}}
+      const sample={data:data(10),comparisonData:data(20),qc:{insp:{mode:'mapped'}},stack:{shape:[3,2,2]},
             boundary:{counts,deltaLowML:1,deltaML:0,deltaPP:10,volumePP:0,lowPP:10,
-             slices:[{instance:'26',index:2,z:15,counts,pp:10}],data:data(20),otherData:data(15)}},false,2)
+             slices:[{instance:'26',index:2,z:15,counts,pp:10}],data:data(20),otherData:data(15)}}
+      sample.modelBoundary={...sample.boundary,model:{label:'3 mm',referenceLabel:'1.5 mm'},dice:.95}
+      window.reopen=async models=>{
+        dialog.querySelector('div').shadowRoot.querySelector('#done').click()
+        await open(sample,true,2,models)
+      }
+      window.delayClose=()=>{
+        const close=dialog.close.bind(dialog)
+        dialog.close=()=>new Promise(resolve=>setTimeout(()=>{close();resolve()},60))
+      }
+      open(sample,false,2)
     }""",module('boundary'))
     page.locator('#series').select_option('other')
     page.locator('#changed').check()
@@ -29,5 +40,13 @@ with sync_playwright() as pw:
     page.locator('#exportSlices').click()
     s=page.evaluate('csv')
     assert s[1][:3]==[2,'26',15] and s[1][-1]==10 and len(s[0])==len(s[1])
+    for i,models in enumerate((True,False,True,False)):
+        if i==2:page.evaluate('delayClose()')
+        page.evaluate('which=>reopen(which)',models)
+        page.wait_for_timeout(100)
+        assert page.locator('#msg').text_content()==''
+        assert page.evaluate("lastPlane")==('ModelBoundary' if models else 'Boundary')
+        assert page.evaluate("document.querySelector('dialog>div').shadowRoot.querySelector('figure canvas').width")==2
+    print('PASS immediate switching between model review and smoothing')
     browser.close()
     print('PASS CSV providers, comparison series and filters')

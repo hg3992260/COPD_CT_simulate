@@ -108,7 +108,7 @@
 
 1. 将 `LungStation-Offline-1.8.0-x64.7z.001` 和 `LungStation-Offline-1.8.0-x64.7z.002` 保存在**同一文件夹**，保留原文件名。若浏览器自动添加了 `(1)` 或其他后缀，请先恢复文件名。
 2. 使用 [7-Zip](https://www.7-zip.org/) 打开 **`.001`**，选择“提取”。7-Zip 会自动读取第二卷。`.002` 无需单独解压。GitHub 自动提供的 `Source code` 压缩包仅含源码。
-3. 提取后应得到 `LungStation-Offline-1.8.0-x64.exe`，大小为 **3,519,651,249 字节**。安装程序未做数字签名，运行前建议按下方说明核对 SHA-256。
+3. 提取后应得到 `LungStation-Offline-1.8.0-x64.exe`，大小为 **3,519,651,277 字节**。安装程序未做数字签名，运行前建议按下方说明核对 SHA-256。
 4. 先退出旧版程序。双击 EXE 安装，再从开始菜单打开 **LungStation Offline 1.8**。下载、解压与安装文件若放在同一磁盘，建议至少预留 **15 GB**，另为 DICOM 数据和计算缓存留出空间。
 5. 在 **Med-Atlas** 选择本地 DICOM 目录，切换到 **肺部 CT 参数看板**，核对序列后开始计算。
 
@@ -129,7 +129,7 @@ Get-Content -LiteralPath .\SHA256SUMS.txt | ForEach-Object {
 三项均显示“通过”后再安装。若某一卷失败，请重新下载该卷并重新解压。原始 EXE 的 SHA-256 为
 
 ```text
-067edf86dd6017291b6bb2fbd8c8497c1be8a3834ca57e679699e959b38f21ee
+a5e324c048cad31f969f6a6d436ac9d3de00231ad79e93e877d274aa18b657d2
 ```
 
 </details>

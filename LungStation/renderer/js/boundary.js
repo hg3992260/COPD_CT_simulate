@@ -235,15 +235,27 @@ function tab(show){
  if(show)load(idx);else metrics()
 }
 $('layers').onclick=()=>tab(true);$('numbers').onclick=()=>tab(false)
-$('done').onclick=()=>dialog.close()
+let closing
+function dismiss(){
+ // Xel resolves close() after the exit animation. Native dialogs return void.
+ if(!closing)closing=Promise.resolve(dialog.close()).finally(()=>{closing=null})
+ return closing
+}
+$('done').onclick=dismiss
+dialog.addEventListener('cancel',event=>{event.preventDefault();dismiss()})
 $('exportRows').onclick=()=>csv([titles,...rows])
 $('exportSlices').onclick=()=>csv([['层号','DICOM 实例','Z mm',titles[6]+'体素',titles[6]+'低密度',titles[7]+'体素',titles[7]+'低密度','纳入','纳入低密度','移出','移出低密度','叶间改判','贡献 / 百分点'],...item.slices.map(r=>[r.index,r.instance,r.z,...r.counts,r.pp])])
-dialog.addEventListener('close',()=>{
+function releaseReview(){
  clearTimeout(timer);lastToken++;ct=A=B=result=rows=item=null;cursor=drag=null;plain=false
  for(const c of [...panels,...originals])c.width=1
  $('metrics').replaceChildren()
-})
-return (res,images,position,models=false)=>{
+}
+// Native dialog close events can arrive after the next review has opened.
+dialog.addEventListener('close',()=>{if(!dialog.open)releaseReview()})
+return async (res,images,position,models=false)=>{
+ if(closing)await closing
+ if(dialog.open)return
+ releaseReview()
  result=res;item=models?res.modelBoundary:res.boundary
  titles[6]=res.qc?.insp?.manualContour?'修订分割':'原始分割'
  titles[7]='平滑分割'
@@ -255,7 +267,7 @@ return (res,images,position,models=false)=>{
  txt('toEditor',models?'修订 '+item.model.label:'编辑轮廓')
  txt('disclaimer',models?'差值为参照减主定量，百分数差为百分点。全肺 Dice '+item.dice.toFixed(4)+'。仅主定量可修订。两套分割共享 CT 和气道血管结果。'+(res.workflow==='respiratory'?'配准及呼气掩膜固定，比较吸气肺区变化。':'')+'图像显示主序列选定层段。':smoothDisclaimer)
  $('toEditor').hidden=!(res.editor&&edit)
- $('toEditor').onclick=()=>{const z=item.slices[idx].index-1;dialog.close();edit(z)}
+ $('toEditor').onclick=async()=>{const z=item.slices[idx].index-1;await dismiss();edit(z)}
  low=item.slices[0].index;high=item.slices.at(-1).index
  $('slider').min=$('z').min=low;$('slider').max=$('z').max=high;txt('total','/ '+high)
  $('series').hidden=!item.otherData;$('series').value='main'
