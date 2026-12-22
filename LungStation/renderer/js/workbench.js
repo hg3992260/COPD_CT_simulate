@@ -66,13 +66,14 @@ export function monitor(note,ready){
   q('taskHistory').replaceChildren()
   q('taskProcess').textContent=''
   q('taskTitle').textContent=p.correction?'应用轮廓修订 · 重算参数':p.case?'载入 '+p.case:p.probeGpu?'计算设备检测':p.discover?'DICOM 自动识别':p.preflightOnly?'计算前质控':({respiratory:'吸呼双期',contrast:'增强多期',spectral:'能谱对照'}[p.workflow]||'单期肺 CT')+' · 自动分析'
-  report(p.case?'读取存档和质控记录':'启动本地计算引擎')
+  report(p.case?'读取存档和质控记录':'正在启动内置计算引擎')
   timer=setInterval(tick,500)
   try{
    const response=await api.run(p)
    if(cancelled&&!p.correction)throw Error('已停止处理')
+   if(response?.importError)throw Error(response.importError)
    return response
-  }catch(e){if(cancelled)throw Error('已停止处理');throw e}
+  }catch(e){if(cancelled)throw Error('已停止处理');throw Error(e.message.replace(/^Error invoking remote method 'q:run':\s*(?:Error:\s*)?(?:ValueError:\s*)?/,'')||'计算未完成')}
   finally{
    clearInterval(timer);task.hidden=true
    for(const node of q('qct').children)node.inert=false

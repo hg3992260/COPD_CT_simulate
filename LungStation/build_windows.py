@@ -39,7 +39,7 @@ def build():
     (target/'build').mkdir()
     shutil.copy2(icon,target/'build/icon.ico')
     for name in ('main.js archive_index.js preload.js package.json LICENSE models.json frequency_reference.json qct.py ct_routes.py automatic.py segment.py gpu_runtime.py airway.py vessels.py trees.py registration.py pipeline_qc.py preprocess.py dicom_input.py density_protocol.py lobe_refine.py boundary_analysis.py contour_edits.py slice_cache.py').split():
-        shutil.copy2(name,target/name)
+        shutil.copy2('node_modules/electron/LICENSE' if name=='LICENSE' else name,target/name)
     (target/'config.json').write_text(json.dumps(cfg,ensure_ascii=False),encoding='utf8')
     assert not list(stage.rglob('*.nii*')) and not list(stage.rglob('*.dcm'))
     if folder.exists():

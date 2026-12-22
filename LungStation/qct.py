@@ -318,6 +318,8 @@ if __name__=='__main__':
     worker=threading.Thread(target=auto.heartbeat,args=(stop,),daemon=True)
     worker.start()
     try:result=sample(p['case'],p.get('variant','native')) if p.get('case') else run(p)
+    except ct.CatalogError as exc:
+        result=dict(importError=str(exc))
     finally:
         stop.set()
         worker.join(timeout=1)

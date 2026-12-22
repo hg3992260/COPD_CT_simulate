@@ -1,4 +1,4 @@
-# LungStation 1.7.0 开发指南
+# LungStation 1.7.1 开发指南
 
 [项目概览和界面截图](../README.md) · [Windows 离线版操作说明](OFFLINE.md)
 
@@ -6,7 +6,7 @@
 
 **Windows x64 离线安装包 · 两卷都要下载**
 
-[下载第 1 卷 · .001 · 1.68 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.0/LungStation-Offline-1.7.0-x64.7z.001)　|　[下载第 2 卷 · .002 · 1.61 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.0/LungStation-Offline-1.7.0-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.0/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.7.0)
+[下载第 1 卷 · .001 · 1.68 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/LungStation-Offline-1.7.1-x64.7z.001)　|　[下载第 2 卷 · .002 · 1.61 GB](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/LungStation-Offline-1.7.1-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.7.1/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.7.1)
 
 将两卷放在同一目录，用 7-Zip 从 `.001` 提取 EXE。核对校验值后安装。详见[安装和校验步骤](../README.md#下载与安装)。
 
@@ -44,7 +44,7 @@ npm start
 下列命令从 `LungStation` 目录执行。无需患者影像即可运行合成测试。
 
 ```powershell
-python -m unittest test_contour17 test_boundary16 test_refinement test_preprocess test_qct test_grid_study test_auto test_ct_routes test_rtx
+python -m unittest test_import171 test_contour17 test_boundary16 test_refinement test_preprocess test_qct test_grid_study test_auto test_ct_routes test_rtx
 node test_metrics.mjs
 node test_routes_export.mjs
 Push-Location engine
@@ -60,6 +60,20 @@ python test_boundary_ui16.py
 - `test_editor17.py` 和 `release17.py` 属于本机离线安装验收。需要自行准备授权 DICOM、应用构建目录、存档和可写测试位置。安装验收会执行静默安装。早期带版本号的批处理和报告脚本依赖对应版本的数据布局。
 - 运行 `python ../tools/render_readme.py` 可重新生成三张 README 截图。脚本读取本地 Xel、前端模块与程序生成的体模，在临时目录内建立浏览缓存。该演示使用预设分割，不运行模型。
 
+### 1.7.1 离线验收
+
+以下示例在本目录执行，需安装 Playwright 和测试依赖。每次运行应使用新的测试目录名和空闲端口。第一项使用合成 DICOM。第二项需要本地授权的单组轴位 CT，目录中只放该组切片，按患者坐标 Z 轴递增排列后与 LPS 体数据一致，ImageType 前三项为 `ORIGINAL / SECONDARY / AXIAL`。
+
+```powershell
+$app = "../dist/LungStation-Offline-1.7.1-x64"
+python test_import_ui171.py $app cpu 19744 import-check
+python test_secondary171.py $app gpu 19745 full-check "D:\Data\Axial"
+```
+
+无独显时将 `gpu` 改为 `cpu`。完整测试从空缓存启动，逐层核对有效 HU 和填充区，回读标签图，分别复算两套边界下八个区域的五项容积与密度值。测试目录 `build/offline` 中的结果仅供本地核验。质控示例截图来自第一项的 `rejected.png`。
+
+在已组装程序目录且完整测试通过后，可用 `python release171.py package full-check` 编译安装包，再用 `python release171.py install D:/` 在独立临时目录静默安装并逐文件核对 SHA-256。验证安装不创建快捷方式及卸载注册表项。测试目录路径写在 `build/offline/installed171.txt`。
+
 ## 构建 Windows 离线版
 
 ```powershell
@@ -72,7 +86,7 @@ npm run build:win
 2. [bundle_runtime.py](bundle_runtime.py) 收集解释器、依赖、动态库和两套本地模型。
 3. [build_offline.py](build_offline.py) 组装 Electron，检查模型、GPU 运行库和禁止打包的数据文件，调用 [offline.iss](offline.iss) 生成安装包。
 
-输出位于仓库根目录的 `dist/LungStation-Offline-1.7.0-x64.exe` 和同名目录。免安装使用时保留完整目录。开发机的 `config.json`、`models.json`、病例、缓存与结果目录不应加入版本控制。
+输出位于仓库根目录的 `dist/LungStation-Offline-1.7.1-x64.exe` 和同名目录。免安装使用时保留完整目录。开发机的 `config.json`、`models.json`、病例、缓存与结果目录不应加入版本控制。
 
 ## 主要模块
 

@@ -1,6 +1,10 @@
 #station{-webkit-app-region:no-drag;height:40px;margin-right:15px}
 #station x-tab{padding:0 24px;font-weight:600;color:#a3b8c5;border-bottom:3px solid transparent}
 #station x-tab[toggled]{background:#234554;color:#fff;border-color:#48cbde}
+#qcBody .qcWarn,#excludedCT div{white-space:pre-line;overflow-wrap:anywhere}
+#excludedCT{margin:6px 0;color:#ffcc87;line-height:1.6;font-size:12px}
+#excludedCT summary{cursor:pointer}
+#excludedCT div{padding:5px;max-height:180px;overflow:auto;background:#14212b}
 #qct[hidden]{display:none}
 #qct{position:fixed;inset:40px 0 0;z-index:800;background:#091117;color:#d7e1e8;display:grid;grid-template:46px 1fr 28px / 205px minmax(410px,1fr) minmax(515px,1.15fr);gap:3px;font:13px "Segoe UI","Microsoft YaHei UI",sans-serif;--accent-color:#2098ac}
 #qct>*{min-height:0;background:#16232c;overflow:auto}

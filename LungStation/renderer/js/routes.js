@@ -1,7 +1,7 @@
 const q=id=>document.getElementById(id)
 const modes={single:'单期肺 CT',respiratory:'吸呼双期',spectral:'能谱对照',contrast:'增强多期'}
 const hints={single:'独立定量 · 无呼吸配准',respiratory:'吸气固定 · 呼气移动',spectral:'共用肺掩膜 · 原始 HU',contrast:'各期独立分割 · 无呼吸配准'}
-export const routeUI='<div id="routeUI"><select id="workflow" aria-label="分析模式"></select><select id="seriesPlan" aria-label="序列或对照组合" hidden></select><div id="routeInfo" role="status"></div><x-button id="compareView" hidden>查看分区对照</x-button></div>'
+export const routeUI='<div id="routeUI"><select id="workflow" aria-label="分析模式"></select><select id="seriesPlan" aria-label="序列或对照组合" hidden></select><div id="routeInfo" role="status"></div><details id="excludedCT" hidden><summary></summary><div></div></details><x-button id="compareView" hidden>查看分区对照</x-button></div>'
 export const comparisonPanel='<dialog id="comparePanel"><div class="qcTop"><strong id="compareTitle"></strong><x-button id="compareClose">关闭</x-button></div><div id="compareBody"></div></dialog>'
 const label=x=>x.info.label
 export function routes(update,notice){
@@ -9,6 +9,8 @@ export function routes(update,notice){
  let catalog=null
  function clear(){
   catalog=null
+  q('excludedCT').hidden=true
+  q('excludedCT').open=false
   select.replaceChildren(new Option('自动识别期相与重建',''))
   for(const [k,v] of Object.entries(modes)){const o=new Option(v,k);o.disabled=true;select.add(o)}
   plan.hidden=true;plan.replaceChildren()
@@ -25,7 +27,7 @@ export function routes(update,notice){
   if(evidence.length)lines.push(evidence.join(' / '))
   if(pair.profile!=='standard')lines.push(pair.profile==='wide'?'已切换 512³ 宽视野':'超出目标视野 · 保留原图')
   q('routeInfo').textContent=lines.join('\n')
-  q('routeInfo').classList.toggle('risk',!!a.info.contrastRisk)
+  q('routeInfo').classList.toggle('risk',!!(a.info.contrastRisk||a.info.secondaryAxial||b?.info.secondaryAxial))
   const p={workflow:m,insp:a.folder,uid:a.uid}
   if(b){const k=m==='respiratory'?'exp':'other';p[k]=b.folder;p[k+'Uid']=b.uid}
   update(p,pair.profile)
@@ -47,6 +49,12 @@ export function routes(update,notice){
  clear()
  return {clear,load(c){
    clear();catalog=c
+   if(c.excluded?.length){
+    const box=q('excludedCT')
+    box.hidden=false
+    box.querySelector('summary').textContent='未纳入 '+c.excluded.length+' 组 · 查看原因'
+    box.querySelector('div').textContent=c.excluded.map(e=>e.detail||e.reason).join('\n')
+   }
    for(const o of [...select.options]){
      const n=c.plans[o.value]?.length
      o.disabled=!n

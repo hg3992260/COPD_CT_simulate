@@ -27,6 +27,36 @@ def tags(headers,k):
     return {val(h,k) for h in headers}
 def text(headers,keys):
     return ' '.join(sorted({val(d,k).upper() for d in headers for k in keys}))
+SECONDARY_NOTE='原始轴位 CT 带 SECONDARY 标记，请复核重建来源和重建核'
+
+class CatalogError(ValueError):
+    """Keep the individual rejections when no selected series survives."""
+
+def image_types(headers):
+    """ImageType value 1 describes pixels, value 2 describes examination timing."""
+    secondary=False
+    flags=set()
+    first_bad=None
+    for ds in headers:
+        raw=ds.get('ImageType') or []
+        if isinstance(raw,str):raw=raw.split('\\')
+        parts=[str(x).strip().upper() for x in raw]
+        invalid={word for word in ('DERIVED','LOCALIZER','REFORMATTED','MIP','MPR','SCOUT','MINIP')
+                 if any(word in part for part in parts)}
+        if not invalid and any('SECONDARY' in part for part in parts):
+            if parts[:3]==['ORIGINAL','SECONDARY','AXIAL'] and not any('SECONDARY' in x for x in parts[3:]):
+                secondary=True
+            else:
+                invalid.add('SECONDARY 且前三项并非 ORIGINAL / SECONDARY / AXIAL')
+        if invalid:
+            flags.update(invalid)
+            if first_bad is None:first_bad=val(ds,'InstanceNumber') or '?'
+    return secondary,sorted(flags),first_bad
+
+def image_rejection(route):
+    return ('ImageType (0008,0008) · '+'、'.join(route['blocked'])+
+            '，异常实例示例 '+route['firstBad']+'。请选择原始轴位 CT')
+
 def evidence(headers):
     ds=headers[0]
     src=text(headers,('SeriesDescription','ImageType','SequenceName','ImageComments','ContrastBolusAgentPhase'))
@@ -64,14 +94,17 @@ def evidence(headers):
         contrast=positive,contrastRisk=risk,spectral=spectral,spectralRisk=bool(spectral or re.search(SPECT,both)),
         kernel=kernel,kvp=val(ds,'KVP'),number=val(ds,'SeriesNumber'),count=len(headers),
         conflict=phase=='conflict' or bool(roles & {'insp','exp'} and hints & {'insp','exp'} and roles!=hints))
+    secondary,blocked,first_bad=image_types(headers)
+    info['secondaryAxial']=secondary and not blocked
     info['label']=' · '.join(filter(None,['#'+(info['number'] or '?'),PHASE[phase],info['reconLabel'],kernel,
         info['kvp']+' kVp' if info['kvp'] else '',str(len(headers))+' 层']))
     info['evidence']=[s for ok,s in ((marked,'对比剂字段'),(positive,'增强标记'),(risk and not positive,'检查含增强提示'),
         (info['spectralRisk'],'能谱提示'),(phase in ('insp','exp'),'呼吸标记'),(info['conflict'],'期相冲突')) if ok]
+    if info['secondaryAxial']:info['evidence'].append(SECONDARY_NOTE)
     return dict(info=info,patient=val(ds,'PatientID'),study=val(ds,'StudyInstanceUID'),frame=val(ds,'FrameOfReferenceUID'),
                 uid=val(ds,'SeriesInstanceUID'),span=span,date=unique(dates),acq=unique(nums),times=times,
                 sameMeta=all(len(tags(headers,k))==1 for k in ('SeriesDescription','ProtocolName','KVP')),
-                derived=bool(re.search(r'DERIVED|SECONDARY|LOCALIZER|REFORMATTED|MIP|MPR',text(headers,('ImageType',)))))
+                derived=bool(blocked),blocked=blocked,firstBad=first_bad)
 def attach(headers):
     record=evidence(headers)
     headers[0]._ct_record=record
@@ -113,11 +146,19 @@ def check_pair(i,e):
 def read_header(path):
     try:return pydicom.dcmread(path,stop_before_pixels=True)
     except Exception:return None
+def rejection(number,count,reason):
+    return f"序列 #{number or '?'} · {count} 个文件 · {reason}"
+
 def catalog(folder,uid=None):
     import preprocess as pp
     groups=defaultdict(list)
     from automatic import status
-    paths=list(Path(d)/f for d,_,names in os.walk(folder) for f in names if not f.lower().endswith(('.zip','.rar','.7z')))
+    if not Path(folder).is_dir():raise CatalogError('工作目录无法访问，请检查路径和读取权限')
+    paths=[];archives=0
+    for d,_,names in os.walk(folder):
+        for f in names:
+            if f.lower().endswith(('.zip','.rar','.7z')):archives+=1
+            else:paths.append(Path(d)/f)
     count=0
     with ThreadPoolExecutor(4) as pool:
         for i,d in enumerate(pool.map(read_header,paths),1):
@@ -126,19 +167,33 @@ def catalog(folder,uid=None):
             count+=1
             if d.get('Modality')=='CT':
                 groups[(str(Path(d.filename).parent),val(d,'SeriesInstanceUID'))].append(d)
-    rows=[];excluded=[];studies={}
+    rows=[];excluded=[];studies={};selected_rejections=[]
+    if not groups:
+        if not paths and archives:raise CatalogError('目录中只有压缩包，请先解压，再选择包含 CT 切片的文件夹')
+        if not paths:raise CatalogError('工作目录为空或无法读取，请选择包含 DICOM 切片的目录')
+        if not count:raise CatalogError(f'扫描 {len(paths)} 个文件，未读到有效 DICOM 文件头。请检查文件格式及读取权限')
+        raise CatalogError(f'读取到 {count} 个 DICOM 文件，未找到 Modality (0008,0060) 为 CT 的序列')
     for (parent,key),headers in groups.items():
         try:
-            order,q=pp.inspect(headers)
             r=evidence(headers)
-            if r['derived']:raise ValueError('衍生序列')
+            if r['derived']:
+                raise ValueError(image_rejection(r))
+            order,q=pp.inspect(headers)
         except (ValueError,TypeError,AttributeError) as e:
-            excluded.append(dict(number=val(headers[0],'SeriesNumber'),reason=str(e)));continue
+            number=val(headers[0],'SeriesNumber')
+            reason=str(e) or 'DICOM 标签格式无效'
+            detail=rejection(number,len(headers),reason)
+            excluded.append(dict(number=number,count=len(headers),reason=reason,detail=detail))
+            if key==uid:selected_rejections.append(detail)
+            continue
         study=studies.setdefault((r['patient'],r['study']),len(studies)+1)
         dims=[n*s for n,s in zip(q['inputSize'],q['inputSpacing'])]
         r.update(folder=parent,studyIndex=study,profile='standard' if max(dims[:2])<=448 and dims[2]<=416 else 'wide' if max(dims)<=512 else 'native')
         rows.append(r)
-    if not rows:raise ValueError('没有通过逐层质控的原始单帧轴位 CT')
+    if not rows:
+        details=[item['detail'] for item in excluded]
+        if len(paths)>count:details.append(f'另有 {len(paths)-count} 个文件未读到有效 DICOM 文件头')
+        raise CatalogError(f'共检查 {len(groups)} 组 CT，均未通过导入质控。\n'+'\n'.join(details))
     rows.sort(key=lambda r:(r['studyIndex'],int(r['info']['number'] or 0),r['uid']))
     plans={m:[] for m in MODES}
     def add(m,a,b=None):
@@ -154,7 +209,8 @@ def catalog(folder,uid=None):
                 try:validate(a,b,mode)
                 except ValueError:continue
                 add(mode,a,b)
-    if not plans['single']:raise ValueError('指定序列未通过原始 CT 质控')
+    if not plans['single']:
+        raise CatalogError('选定序列未通过导入质控。\n'+'\n'.join(selected_rejections or ['当前目录未找到匹配的序列 UID，请刷新并重新选择']))
     def score(plan):
         x=plan['first']['info']
         return (plan['study'],x['contrast'],x['phase']!='venous',x['reconstruction'] not in ('lung','mixed'),-x['count'])

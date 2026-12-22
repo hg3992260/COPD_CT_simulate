@@ -9,7 +9,7 @@ import pefile
 ROOT=Path(__file__).resolve().parent
 SRC=Path(sys.base_prefix)
 SITE=SRC/'Lib/site-packages'
-DEST=ROOT.parent/'dist/LungStation-Offline-1.7.0-x64/resources'
+DEST=ROOT.parent/'dist/LungStation-Offline-1.7.1-x64/resources'
 RT=DEST/'runtime'
 LIB=RT/'Lib/site-packages'
 WEIGHTS=DEST/'weights'

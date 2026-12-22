@@ -86,7 +86,7 @@ export function openQC(res,error){
    if(warnings.length)add(b,'p',warnings.join('　·　'),'qcWarn')
    const box=add(b,'div','','qcGrid')
    function pair(k,v){add(box,'span',k);add(box,'div',v)}
-   if(q.series){pair('期相与重建',q.series.label);pair('识别依据',q.series.evidence?.join(' / ')||'未发现明确增强或呼吸标记')}
+   if(q.series){if(q.series.secondaryAxial)pair('ImageType (0008,0008)','ORIGINAL / SECONDARY / AXIAL · 已通过逐层质控');pair('期相与重建',q.series.label);pair('识别依据',q.series.evidence?.join(' / ')||'未发现明确增强或呼吸标记')}
    pair('扫描设备',q.scanner)
    pair('重建核 / 算法',value(q.kernel)+' / '+value(q.algorithm))
    pair('输入矩阵',xyz(q.inputSize))

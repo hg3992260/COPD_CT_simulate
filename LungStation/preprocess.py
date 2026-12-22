@@ -19,7 +19,9 @@ def vector(ds,key,n):
     return a
 
 def inspect(headers):
-    if len(headers)<3:raise ValueError('序列不足三层')
+    if any(int(h.get('NumberOfFrames',1))!=1 for h in headers):
+        raise ValueError('NumberOfFrames (0028,0008) 不为 1，当前仅支持单帧 CT，请导出每层一个文件的序列')
+    if len(headers)<3:raise ValueError('序列不足三层，请将同一序列的切片放在同一目录')
     ds=headers[0]
     orient=vector(ds,'ImageOrientationPatient',6)
     normal=np.cross(*orient.reshape(2,3))
@@ -30,9 +32,10 @@ def inspect(headers):
     ident=['StudyInstanceUID','SeriesInstanceUID','PatientID','FrameOfReferenceUID','Rows','Columns','Manufacturer','ManufacturerModelName','ConvolutionKernel','ReconstructionAlgorithm','SliceThickness','PixelPaddingValue','PixelPaddingRangeLimit']
     seen=set();pos=[];transforms=set()
     for h in headers:
-        if h.get('Modality')!='CT' or int(h.get('NumberOfFrames',1))!=1 or 'LOCALIZER' in h.get('ImageType',[]):raise ValueError('仅支持单帧 CT 断层序列')
-        if any(not h.get(t) for t in ('SeriesInstanceUID','StudyInstanceUID','Rows','Columns','SOPInstanceUID')):raise ValueError('缺失序列、图像标识或矩阵信息')
-        if h.SOPInstanceUID in seen:raise ValueError('重复 SOP 实例')
+        if h.get('Modality')!='CT' or 'LOCALIZER' in h.get('ImageType',[]):raise ValueError('仅支持单帧 CT 断层序列，请检查 NumberOfFrames (0028,0008) 和 ImageType')
+        missing=[t for t in ('SeriesInstanceUID','StudyInstanceUID','Rows','Columns','SOPInstanceUID') if not h.get(t)]
+        if missing:raise ValueError('缺失必要字段 '+', '.join(missing))
+        if h.SOPInstanceUID in seen:raise ValueError('重复 SOP 实例，检查 SOPInstanceUID (0008,0018) 和重复拷贝')
         seen.add(h.SOPInstanceUID)
         for k in ident:
             if h.get(k)!=ds.get(k):raise ValueError('序列内字段不一致：'+k)
@@ -40,15 +43,19 @@ def inspect(headers):
             raise ValueError('同一序列存在不同间距或方向')
         if str(h.get('RescaleType','') or '').upper().strip() not in ('','HU'):raise ValueError('非 HU 数据')
         slope=float(h.get('RescaleSlope',np.nan));offset=float(h.get('RescaleIntercept',np.nan))
-        if slope<=0 or not np.isfinite([slope,offset]).all():raise ValueError('缺少有效 HU 变换')
+        if slope<=0 or not np.isfinite([slope,offset]).all():raise ValueError('缺少有效 HU 变换，请检查 RescaleSlope 和 RescaleIntercept')
         transforms.add((slope,offset))
         pos.append(vector(h,'ImagePositionPatient',3))
     pos=np.array(pos)
     distance=pos@normal
     order=np.argsort(distance)
     step=np.diff(distance[order]);dz=float(np.median(step))
-    if min(step)<.001:raise ValueError('重复层位置')
-    if np.max(abs(step-dz))>min(.05,dz*.05):raise ValueError('层间距不均或疑似缺层')
+    def adjacent(j):
+        a,b=(headers[order[k]].get('InstanceNumber','?') for k in (j,j+1))
+        return f'实例 {a} 与 {b}，实测层距 {step[j]:.4f} mm'
+    if min(step)<.001:raise ValueError('重复层位置 · '+adjacent(int(np.argmin(step))))
+    if np.max(abs(step-dz))>min(.05,dz*.05):
+        raise ValueError('层间距不均或疑似缺层 · '+adjacent(int(np.argmax(abs(step-dz))))+f'，中位层距 {dz:.4f} mm')
     if np.max(np.linalg.norm(pos[order]-pos[order[0]]-np.outer(distance[order]-distance[order[0]],normal),axis=1))>.1:
         raise ValueError('切片中心存在横向漂移，请校正倾斜扫描')
     if len(transforms)!=1:raise ValueError('序列内 HU 变换不一致')
@@ -82,15 +89,18 @@ def read_series(folder,uid=None):
         if n%32==0 or n==len(files):status(f'逐层检查 DICOM 几何信息 |{n}/{len(files)} 层')
     status('解码 CT 像素 · 交叉核对 HU')
     order,qc=inspect(headers)
+    ds=headers[order[0]]
+    from ct_routes import attach,record,SECONDARY_NOTE,image_rejection
+    qc['series']=attach([headers[j] for j in order])
+    route=record(ds)
+    if route['derived']:raise ValueError(image_rejection(route))
+    if qc['series']['secondaryAxial']:qc['warnings'].append(SECONDARY_NOTE)
     r=sitk.ImageSeriesReader();r.SetFileNames([files[j] for j in order]);r.SetOutputPixelType(sitk.sitkFloat32)
     img=r.Execute()
     if list(img.GetSize())!=qc['inputSize'] or not np.allclose(img.GetSpacing(),qc['inputSpacing'],atol=.01):raise ValueError('解码后几何与 DICOM 不符')
-    ds=headers[order[0]]
     # DICOMOrient returns axial slices ordered in the positive LPS z direction.
     axial=order if img.GetDirection()[8]>0 else order[::-1]
     qc['instanceNumbers']=[str(headers[j].get('InstanceNumber','') or '') for j in axial]
-    from ct_routes import attach
-    qc['series']=attach([headers[j] for j in order])
     if qc['series']['contrastRisk'] and not ds.get('ContrastBolusAgent'):qc['warnings'].append('存在增强检查提示，须核实当前序列')
     hu=sitk.GetArrayViewFromImage(img)
     for j in [0,len(files)//2,len(files)-1]:
