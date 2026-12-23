@@ -62,21 +62,27 @@ def lobe_plan(p):
         model=291 if primary=='fine' else 297)
 
 def run(p,prepared=None,*,model_loader=None):
+    if p.get('previewGap'):
+        from source_qc import preview
+        return preview(p['insp'],p['uid'],p['stamp'],p['index'])
     if p.get('discover'):
         auto.status('正在识别检查、期相与重建类型')
-        return ct.catalog(p['insp'],p.get('uid'))
+        return ct.catalog(p['insp'],p.get('uid'),p.get('forceSpacing') is True)
     workflow=p.get('workflow') or ('respiratory' if p.get('exp') else 'single')
     if workflow not in ct.MODES or bool(p.get('exp'))!=(workflow=='respiratory') or bool(p.get('other'))!=(workflow in ('spectral','contrast')):
         raise ValueError('输入序列与所选模式不匹配，禁止混用呼吸和对照序列')
     auto.status('逐层核验 DICOM · 层位置 / 方向 / HU / 重建核')
-    primary=pp.read_series(p['insp'],p.get('uid'))
+    force=p.get('forceSpacing') is True and workflow=='single'
+    primary=pp.read_series(p['insp'],p.get('uid'),p.get('stamp'),force)
+    if primary[2].get('override'):
+        auto.status(primary[2]['override']['action'])
     phases={'insp':primary}
     paired=None
     if workflow=='respiratory':
-        phases['exp']=pp.read_series(p['exp'],p.get('expUid'))
+        phases['exp']=pp.read_series(p['exp'],p.get('expUid'),p.get('expStamp'))
         check_pair(primary[1],phases['exp'][1])
     if workflow in ('spectral','contrast'):
-        paired=pp.read_series(p['other'],p.get('otherUid'))
+        paired=pp.read_series(p['other'],p.get('otherUid'),p.get('otherStamp'))
         ct.validate(ct.record(primary[1]),ct.record(paired[1]),workflow)
         if not p.get('auto',True):raise ValueError('对照分析需开启自动分割')
         if workflow=='spectral':
@@ -106,7 +112,7 @@ def run(p,prepared=None,*,model_loader=None):
         if workflow=='contrast':primary[2]['warnings'].append('增强期独立分割，差值为区域汇总差，未进行体素配准')
         else:primary[2]['warnings'].append('同空间固定肺掩膜对照，仅比较原始 HU 密度')
     result['workflow']=workflow
-    result['note']=ct.MODES[workflow]+' · '+result['note']
+    result['note']=('强制计算 · 层距异常 · 估算值 · ' if primary[2].get('override') else '')+ct.MODES[workflow]+' · '+result['note']
     return result
 
 def _measure(p,phases,prepared,model_loader,spectral,secondary=False):
@@ -363,7 +369,7 @@ if __name__=='__main__':
     worker.start()
     try:result=sample(p['case'],p.get('variant','native')) if p.get('case') else run(p)
     except ct.CatalogError as exc:
-        result=dict(importError=str(exc))
+        result=dict(importError=str(exc),diagnostics=getattr(exc,'diagnostics',None))
     finally:
         stop.set()
         worker.join(timeout=1)

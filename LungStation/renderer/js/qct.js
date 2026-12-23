@@ -15,7 +15,9 @@ const btn=(id,t)=>'<x-button id="'+id+'">'+t+'</x-button>'
 q('qct').innerHTML=`
 <div class="qbar"><strong>Thorax <b>·</b> QCT</strong><select id="cases"><option value="">本地计算</option>${Array.from({length:6},(_,i)=>'<option value="CASE_0'+(i+1)+'">JNDX · CASE 0'+(i+1)+'</option>').join('')}</select><select id="variant" aria-label="存档方案" hidden><option value="native">原始</option><option value="normalized">1 mm 全程</option><option value="mapped">肺叶回映</option></select>
 ${btn('review','载入六例存档')}${btn('take','取 Atlas 序列')}${btn('qcView','质控报告')}${btn('template','参数模板')}${btn('merge','导入 JSON')}<span></span>${btn('branches','分支 CSV')}${btn('exportQ','导出结果')}</div>
-<aside><h4>Med-Atlas 工作目录</h4><div id="atlasPath">尚未选择目录</div>${btn('atlasBrowse','浏览 Atlas 序列')}${btn('scanNow','导入并自动识别')}${routeUI}<select id="deviceQ" aria-label="分割设备"><option value="auto">自动 · GPU 优先 / CPU</option><option value="cpu">仅 CPU · 无需显卡</option></select>${btn('checkGpu','检测计算设备')}<div id="gpuInfo" role="status" hidden></div><label><input id="autoQ" type="checkbox" checked> 自动分割与定量</label>${Object.entries(folders).map(([k,t])=>'<div class="pick">'+btn('pick'+k,t+'  ＋')+btn('clear'+k,'×')+'</div>').join('')}
+<aside><h4>Med-Atlas 工作目录</h4><div id="atlasPath">尚未选择目录</div>${btn('atlasBrowse','浏览 Atlas 序列')}${btn('scanNow','导入并自动识别')}
+<div id="spacingBox"><label><input type="checkbox" role="switch" id="spacingQC" checked> 层距质控 <b id="spacingState">开启</b></label>
+<small id="forceHint" hidden>允许层距异常的单期 CT 强制计算。仅按实有切片和中位层距估算，不补层。</small></div>${routeUI}<select id="deviceQ" aria-label="分割设备"><option value="auto">自动 · GPU 优先 / CPU</option><option value="cpu">仅 CPU · 无需显卡</option></select>${btn('checkGpu','检测计算设备')}<div id="gpuInfo" role="status" hidden></div><label><input id="autoQ" type="checkbox" checked> 自动分割与定量</label>${Object.entries(folders).map(([k,t])=>'<div class="pick">'+btn('pick'+k,t+'  ＋')+btn('clear'+k,'×')+'</div>').join('')}
 ${settings}<h4>原始层段 · 从 1 开始</h4><div class="bounds">${['起始层','结束层','中心层','半径 mm'].map((t,i)=>'<input type="number" min="1" id="bound'+i+'" placeholder="'+t+'">').join('')}</div>
 <small>中心层优先 · 默认半径 100 mm</small>
 <label><input type="checkbox" id="paired"> 已核实真实吸呼双相</label>
@@ -30,7 +32,7 @@ ${btn('runQ','开始计算')}
 q('station').addEventListener('change',()=>{q('qct').hidden=q('station').value!=='lung';document.body.classList.toggle('onLung',!q('qct').hidden);window.dispatchEvent(new Event('resize'))})
 const val=v=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:Math.abs(v)<0.01?6:3}):'—'
 const note=t=>q('qnote').textContent=t
-let pendingAtlas=false,atlasRoot=''
+let pendingAtlas=false,atlasRoot='',lastImport=null
 const execute=monitor(note,flushAtlas)
 const syncQC=initQC(reset,()=>result,()=>!!params.exp)
 q('qcView').onclick=()=>result.qc?openQC(result):q('cases').value?openQC({},'此存档未包含质控记录'):q('qcOnly').click()
@@ -143,7 +145,7 @@ function show(){
  q('variant').hidden=!q('cases').value
  q('compareView').hidden=!Object.keys(result.comparisonData||{}).length
  q('qcView').disabled=false
- q('qcView').textContent=Object.values(result.qc||{}).some(r=>r.warnings?.length)?'质控报告 · 需复核':'质控报告'
+ q('qcView').textContent=result.qc?.insp?.override?'强制计算 · 估算值':Object.values(result.qc||{}).some(r=>r.warnings?.length)?'质控报告 · 需复核':'质控报告'
  if(result.workflow)document.querySelector('#qct aside').scrollTop=0
  const keys=Object.keys(data()).filter(k=>Object.hasOwn(areas,k))
  q('areaQ').innerHTML=keys.map(k=>'<option value="'+k+'">'+areas[k]+'</option>').join('')||'<option>全肺</option>'
@@ -206,11 +208,43 @@ const router=routes((p,profile)=>{
  syncPicks()
 },note)
 function clearInputs(){
- params={};router.clear();reset();syncPicks()
+ lastImport=null;params={};router.clear();reset();syncPicks()
+}
+function toggleSpacing(){
+ const on=q('spacingQC').checked
+ q('spacingState').textContent=on?'开启':'关闭 · 强制计算'
+ q('forceHint').hidden=on
+ q('spacingBox').classList.toggle('override',!on)
+}
+q('spacingQC').onchange=()=>{
+ toggleSpacing()
+ if(lastImport&&!busy)discover(lastImport.folder,lastImport.uid)
+}
+function importReview(c,folder){
+ const diag=c.diagnostics||{excluded:c.excluded,unread:c.unread,overrides:c.overrides}
+ const review=()=>{
+  const force=uid=>{
+   if(busy)return
+   q('spacingQC').checked=false
+   toggleSpacing()
+   q('qcPanel').close()
+   discover(folder,uid,true)
+  }
+  openQC({diag,folder,force:q('spacingQC').checked?force:null},c.importError?.split('\n')[0])
+ }
+ const view=q('gapView')
+ view.hidden=!(diag.excluded?.length||diag.unread||diag.overrides?.length)
+ view.textContent=c.importError?'复核未通过序列':diag.overrides?.length?'查看层距异常 · '+diag.overrides.length+' 组':'导入明细 · 排除 '+diag.excluded.length+' 组'+(diag.unread?' · 未读 '+diag.unread+' 文件':'')
+ view.onclick=()=>{if(!busy)review()}
+ if(c.importError){
+  note('未通过导入质控 · 请核对原片')
+  review()
+ }
 }
 async function discover(folder,uid='',start=false){
  if(!folder||busy)return
  clearInputs()
+ lastImport={folder,uid}
  busy=true
  for(let i=0;i<4;i++)q('bound'+i).value=''
  document.querySelector('#qct aside').scrollTop=0
@@ -218,12 +252,14 @@ async function discover(folder,uid='',start=false){
  q('runQ').textContent='停止识别'
  q('cases').disabled=q('variant').disabled=true
  let c
- try{c=await execute({discover:true,insp:folder,uid})}
+ try{c=await execute({discover:true,insp:folder,uid,forceSpacing:!q('spacingQC').checked})}
  catch(e){router.clear();if(e.message==='已停止处理')note(e.message);else{note('导入未完成');openQC({},e.message)}}
  finally{busy=false;q('runQ').textContent='开始计算';q('cases').disabled=q('variant').disabled=false}
  if(!c||pendingAtlas)return
+ if(c.importError)return importReview(c,folder)
  if(uid){c.recommended='single';c.studies=1}
  router.load(c)
+ importReview(c,folder)
  document.querySelector('#qct aside').scrollTop=0
  if(start&&!c.needsReview)await run({...params,auto:true})
  else if(c.needsReview)note('已识别 '+c.studies+' 次检查 · 请核对左侧模式和序列后开始计算')
@@ -239,6 +275,7 @@ for(const k in folders){
    busy=true
    let c
    try{c=await execute({discover:true,insp:v})}catch(e){openQC({},e.message);return}finally{busy=false}
+   if(c.importError)return openQC({diag:c.diagnostics,folder:v},c.importError.split('\n')[0])
    const ex=c.plans.single.filter(x=>x.first.info.phase==='exp'&&!x.first.info.contrastRisk&&!x.first.info.spectralRisk)
    if(ex.length!==1)return openQC({},'呼气标记缺失、存在增强或候选不唯一，已停止配对。请选择独立呼气序列目录。')
    const a=await inspectRespiratory(params,ex[0].first)
@@ -256,7 +293,7 @@ for(const k in folders){
  }
 }
 async function inspectRespiratory(current,ex){
- const p={insp:current.insp,uid:current.uid,workflow:'respiratory',exp:ex.folder,expUid:ex.uid}
+ const p={insp:current.insp,uid:current.uid,stamp:current.stamp,workflow:'respiratory',exp:ex.folder,expUid:ex.uid,expStamp:ex.info.source?.stamp}
  busy=true
  try{
   const r=await execute({...p,auto:true,profile:'native',mode:'native',preflightOnly:true})
@@ -289,7 +326,7 @@ for(const d of q('qct').querySelectorAll('dialog'))d.addEventListener('close',()
 q('scanNow').onclick=async()=>{if(!busy)await discover(window.lungAtlas?.cases.length?window.lungAtlas.root:await api.file('dir'),'',true)}
 const pickAtlas=atlasPicker(discover,note)
 q('atlasBrowse').onclick=pickAtlas
-q('take').onclick=()=>{if(!busy)return window.atlasFolder?discover(window.atlasFolder,window.atlasUid):pickAtlas()}
+q('take').onclick=()=>{if(!busy)return window.atlasFolder?discover(window.lungAtlas?.root||window.atlasFolder,window.atlasUid):pickAtlas()}
 q('compareView').onclick=()=>compare(result,areas,fields,val)
 
 async function run(p){
@@ -297,7 +334,7 @@ async function run(p){
  busy=true;result={};extras={};observed={};show();note('正在处理 · 请等待逐层质控与计算完成')
  q('variant').disabled=q('cases').disabled=q('qcOnly').disabled=true;q('runQ').textContent='停止计算'
  document.querySelectorAll('#qct aside input,#qct aside select').forEach(b=>b.disabled=true)
- try{const input={...p,...options(),device:q('deviceQ').value,meshLevel:Number(q('mesh').value)}
+ try{const input={...p,...options(),forceSpacing:!q('spacingQC').checked,device:q('deviceQ').value,meshLevel:Number(q('mesh').value)}
  result=await execute(input);lastRequest=input;source=result.note;note(source+(result.batch||result.pics?.Tree?' · Pi10 取样与旧版不同':''));show();if(p.preflightOnly)openQC(result);else if(result.qc?.other)compare(result,areas,fields,val)}catch(e){if(e.message==='已停止处理')note(e.message);else{note('未完成 · 请核对输入');openQC({},e.message)}}
  finally{busy=false;q('variant').disabled=q('cases').disabled=q('qcOnly').disabled=false;q('runQ').textContent='开始计算';document.querySelectorAll('#qct aside input,#qct aside select').forEach(b=>b.disabled=false);controls()}
 }
@@ -323,7 +360,7 @@ q('runQ').onclick=()=>{
  const [start,end,center,radius]=[0,1,2,3].map(i=>q('bound'+i).value)
  run({...params,auto:q('autoQ').checked,start,end,center,radius})
 }
-template(areas,fields,groups,measure,origin,regions=>({variant:q('cases').value?q('variant').value:'',case:q('cases').value,observations:{whole_lung:{vesselCSA:null,plugs:null,airwayDiameters:null,lungML:null,branchIDs:null,baPairs:null,vascularPaths:null,airwayPaths:null,tapers:null,tiers:null,transitions:null,unitML:null,repeat:null,segmentation:null,spirometry:null}},regions}))
+template(areas,fields,groups,measure,origin,regions=>({...(result.qc?.insp?.override?{forcedQC:result.qc.insp.override}:{}),variant:q('cases').value?q('variant').value:'',case:q('cases').value,observations:{whole_lung:{vesselCSA:null,plugs:null,airwayDiameters:null,lungML:null,branchIDs:null,baPairs:null,vascularPaths:null,airwayPaths:null,tapers:null,tiers:null,transitions:null,unitML:null,repeat:null,segmentation:null,spirometry:null}},regions}))
 q('merge').onclick=async()=>{
  try{
  const file=await api.file('json');if(!file)return
@@ -349,7 +386,11 @@ q('merge').onclick=async()=>{
  if(count&&confirm('请核对当前病例与文件一致。载入 '+count+' 项并替换上次外部数据？')){extras=items;observed=computed;table();note(source+' · 外部 '+count+' 项')}
  }catch(e){note(e.message)}
 }
-const csv=rows=>api.save(rows.map(row=>row.map(x=>'"'+String(x??'').replaceAll('"','""')+'"').join(',')).join('\r\n'),'csv')
+const csv=rows=>{
+ const risk=result.qc?.insp?.override
+ if(risk)rows=rows.map((r,i)=>[...r,...(i?['强制计算',risk.issues.length,risk.median,'仅实有切片 · 坐标和定量为估算']:['质控状态','异常间隔数','采用层距 mm','估算说明'])])
+ return api.save(rows.map(row=>row.map(x=>'"'+String(x??'').replaceAll('"','""')+'"').join(',')).join('\r\n'),'csv')
+}
 const openContours=initContours(q('contourDialog'),async(correction,z)=>{
  if(busy)throw Error('已有任务运行中')
  busy=true

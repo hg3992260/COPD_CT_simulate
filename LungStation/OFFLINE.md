@@ -1,16 +1,16 @@
-LungStation Offline 1.8.0 · Windows x64
+LungStation Offline 1.8.1 · Windows x64
 
 **Windows x64 离线安装包 · 两卷都要下载**
 
-[下载第 1 卷 · .001](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/LungStation-Offline-1.8.0-x64.7z.001)　|　[下载第 2 卷 · .002](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/LungStation-Offline-1.8.0-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.0/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.8.0)
+[下载第 1 卷 · .001](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.1/LungStation-Offline-1.8.1-x64.7z.001)　|　[下载第 2 卷 · .002](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.1/LungStation-Offline-1.8.1-x64.7z.002)　|　[校验文件](https://github.com/hg3992260/COPD_CT_simulate/releases/download/v1.8.1/SHA256SUMS.txt)　|　[完整发布页](https://github.com/hg3992260/COPD_CT_simulate/releases/tag/v1.8.1)
 
-1. 将 `LungStation-Offline-1.8.0-x64.7z.001` 和 `LungStation-Offline-1.8.0-x64.7z.002` 保存在**同一文件夹**，保留原文件名。若浏览器自动添加了 `(1)` 或其他后缀，请先恢复文件名。
+1. 将 `LungStation-Offline-1.8.1-x64.7z.001` 和 `LungStation-Offline-1.8.1-x64.7z.002` 保存在**同一文件夹**，保留原文件名。若浏览器自动添加了 `(1)` 或其他后缀，请先恢复文件名。
 2. 使用 [7-Zip](https://www.7-zip.org/) 打开 **`.001`**，选择“提取”。7-Zip 会自动读取第二卷。`.002` 无需单独解压。GitHub 自动提供的 `Source code` 压缩包仅含源码。
-3. 提取后应得到 `LungStation-Offline-1.8.0-x64.exe`。安装程序未做数字签名，运行前建议按下方说明核对 SHA-256。
+3. 提取后应得到 `LungStation-Offline-1.8.1-x64.exe`。安装程序未做数字签名，运行前建议按下方说明核对 SHA-256。
 4. 先退出旧版程序。双击 EXE 安装，再从开始菜单打开 **LungStation Offline 1.8**。下载、解压与安装文件若放在同一磁盘，建议至少预留 **15 GB**，另为 DICOM 数据和计算缓存留出空间。
 5. 在 **Med-Atlas** 选择本地 DICOM 目录，切换到 **肺部 CT 参数看板**，核对序列后开始计算。
 
-[查看 PowerShell 校验方法](https://github.com/hg3992260/COPD_CT_simulate/blob/v1.8.0/README.md#下载与安装)
+[查看 PowerShell 校验方法](https://github.com/hg3992260/COPD_CT_simulate/blob/v1.8.1/README.md#下载与安装)
 
 安装包已包含 Python、PyTorch、CUDA 运行库和模型权重，安装和计算支持离线使用。“正在启动内置计算引擎”表示正在启动随软件安装的计算进程。使用 NVIDIA GPU 需要兼容的显卡驱动。没有独显时可选择“仅 CPU”。
 
@@ -54,3 +54,9 @@ LungStation Offline 1.8.0 · Windows x64
 保存修订　重新计算或退出前请点击“保存修订”导出 JSON。下次用同一序列、网格及匹配的自动分割计算后，点击“载入修订”，复核高亮区域后应用。修订文件含影像指纹及轮廓位置，请按研究数据保管。旧存档、外部掩膜和独立对照序列无法直接编辑。
 
 点击“载入六例存档”可关联原有 results 目录，按方案查看病例及差值。质控报告提供 JSON 和 CSV。参数模板中可以筛选区域及字段，导出前可清除默认全选后再勾选所需项。导入 JSON 前请核对病例、区域和单位。
+
+1.8.1 导入质控
+
+选择包含同一检查所有子目录的根目录，程序按序列 UID 汇集原始 CT，对照检查、患者、参考坐标、重建核及空间几何。仅跳过内容完全相同的同实例副本。导入明细中可查看异常两侧原图和估计缺层数。默认情况下，间距不均、重复位置与内容冲突均阻止该序列定量，请补回原片或重新导出后再导入。均匀抽层和首尾缺失可能无法只凭层距发现，须与设备的导出清单核对。
+
+层距质控默认开启。关闭开关可按实有切片和中位层距强制计算单期 CT。也可在异常报告中点击“关闭层距质控 · 强制计算”。缺口被压缩，结果仅为估算。质控报告列出原始及计算跨度。开关在本次会话保持关闭，重启恢复。重复位置、身份冲突和无法解码等错误仍会拦截。

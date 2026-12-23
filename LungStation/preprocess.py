@@ -5,7 +5,7 @@ import numpy as np
 import pydicom
 import SimpleITK as sitk
 from scipy import ndimage as ndi
-from dicom_input import choose
+import source_qc as src
 
 BASE=Path(__file__).resolve().parent
 PROFILES={'standard':((1.,1.,1.),(448,448,416)),
@@ -18,7 +18,7 @@ def vector(ds,key,n):
     if a.shape!=(n,) or not np.isfinite(a).all():raise ValueError('缺失或无效的 DICOM 字段 '+key)
     return a
 
-def inspect(headers):
+def inspect(headers,force=False):
     if any(int(h.get('NumberOfFrames',1))!=1 for h in headers):
         raise ValueError('NumberOfFrames (0028,0008) 不为 1，当前仅支持单帧 CT，请导出每层一个文件的序列')
     if len(headers)<3:raise ValueError('序列不足三层，请将同一序列的切片放在同一目录')
@@ -53,9 +53,15 @@ def inspect(headers):
     def adjacent(j):
         a,b=(headers[order[k]].get('InstanceNumber','?') for k in (j,j+1))
         return f'实例 {a} 与 {b}，实测层距 {step[j]:.4f} mm'
-    if min(step)<.001:raise ValueError('重复层位置 · '+adjacent(int(np.argmin(step))))
-    if np.max(abs(step-dz))>min(.05,dz*.05):
-        raise ValueError('层间距不均或疑似缺层 · '+adjacent(int(np.argmax(abs(step-dz))))+f'，中位层距 {dz:.4f} mm')
+    override=None
+    if min(step)<.001 or np.max(abs(step-dz))>min(.05,dz*.05):
+        duplicate=min(step)<.001
+        j=int(np.argmin(step) if duplicate else np.argmax(abs(step-dz)))
+        label='重复层位置' if duplicate else '层间距不均或疑似缺层'
+        err=src.SpacingError(label+' · '+adjacent(j)+f'，中位层距 {dz:.4f} mm',headers,order,step,dz)
+        if force is not True or duplicate:raise err
+        override=dict(err.report,forced=True,originalSpan=float(step.sum()),workingSpan=dz*len(step),
+            action=f'强制计算 · {len(err.pairs)} 处层距异常 · 仅按实有切片及中位层距 {dz:.4f} mm 排列，未补层。Z 坐标和定量为估算。')
     if np.max(np.linalg.norm(pos[order]-pos[order[0]]-np.outer(distance[order]-distance[order[0]],normal),axis=1))>.1:
         raise ValueError('切片中心存在横向漂移，请校正倾斜扫描')
     if len(transforms)!=1:raise ValueError('序列内 HU 变换不一致')
@@ -77,18 +83,35 @@ def inspect(headers):
             kernel=kernel,algorithm=str(ds.get('ReconstructionAlgorithm','') or ''),thickness=thickness,
             inputSize=[int(ds.Columns),int(ds.Rows),len(headers)],inputSpacing=[float(px[1]),float(px[0]),dz],
             maxStepDeviation=float(np.max(abs(step-dz))),slope=slope,intercept=offset,warnings=warnings)
+    qc['spacingControl']=force is not True
+    if override:
+        qc['override']=override
+        warnings.insert(0,override['action'])
     return order,qc
 
-def read_series(folder,uid=None):
-    if not uid:_,folder,uid,_=choose(folder)
-    files=sitk.ImageSeriesReader.GetGDCMSeriesFileNames(str(folder),uid)
+def read_series(folder,uid=None,stamp=None,force=False):
     from automatic import status
-    headers=[]
-    for n,f in enumerate(files,1):
-        headers.append(pydicom.dcmread(f,stop_before_pixels=True))
-        if n%32==0 or n==len(files):status(f'逐层检查 DICOM 几何信息 |{n}/{len(files)} 层')
+    from ct_routes import catalog
+    if not uid:
+        plans=catalog(folder,force=force)['plans']['single']
+        if len({p['study'] for p in plans})!=1:
+            raise ValueError('包含多名患者或多次检查，请打开单例或在 Atlas 指定序列')
+        refs=sorted((p['first'] for p in plans),key=lambda x:-x['info']['count'])
+        if len(refs)>1 and refs[1]['info']['count']>.9*refs[0]['info']['count']:
+            raise ValueError('存在多套相近层数的轴位 CT，请在 Atlas 指定序列')
+        uid=refs[0]['uid']
+        stamp=refs[0]['info']['source']['stamp']
+    groups,_,unread=src.scan(folder)
+    if uid not in groups:raise ValueError('找不到所选序列，请重新导入')
+    headers,source=src.prepare(groups[uid])
+    if stamp and stamp!=source['stamp']:raise ValueError('导入后切片清单已改变，请重新导入并核对层距')
+    files=[str(h.filename) for h in headers]
+    del groups
     status('解码 CT 像素 · 交叉核对 HU')
-    order,qc=inspect(headers)
+    order,qc=inspect(headers,force)
+    qc['source']=source
+    if source['directories']>1 or source['copies']:qc['warnings'].append(src.summary(source))
+    if unread:qc['warnings'].append(f'目录内另有 {unread} 个文件未读到有效 DICOM 文件头，请核对完整性')
     ds=headers[order[0]]
     from ct_routes import attach,record,SECONDARY_NOTE,image_rejection
     qc['series']=attach([headers[j] for j in order])
@@ -97,6 +120,9 @@ def read_series(folder,uid=None):
     if qc['series']['secondaryAxial']:qc['warnings'].append(SECONDARY_NOTE)
     r=sitk.ImageSeriesReader();r.SetFileNames([files[j] for j in order]);r.SetOutputPixelType(sitk.sitkFloat32)
     img=r.Execute()
+    if qc.get('override'):
+        # Keep the original planes. The decoder's end-to-end average would inflate voxel volumes.
+        img.SetSpacing((*img.GetSpacing()[:2],qc['inputSpacing'][2]))
     if list(img.GetSize())!=qc['inputSize'] or not np.allclose(img.GetSpacing(),qc['inputSpacing'],atol=.01):raise ValueError('解码后几何与 DICOM 不符')
     # DICOMOrient returns axial slices ordered in the positive LPS z direction.
     axial=order if img.GetDirection()[8]>0 else order[::-1]

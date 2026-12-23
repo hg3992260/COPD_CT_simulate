@@ -1,5 +1,5 @@
 """Create the private Windows x64 Python runtime from the validated model environment."""
-import sys,json,os,shutil,hashlib,re,subprocess
+import os,sys,json,os,shutil,hashlib,re,subprocess
 from pathlib import Path
 import importlib.metadata as meta
 from packaging.requirements import Requirement
@@ -9,7 +9,7 @@ import pefile
 ROOT=Path(__file__).resolve().parent
 SRC=Path(sys.base_prefix)
 SITE=SRC/'Lib/site-packages'
-DEST=ROOT.parent/'dist/LungStation-Offline-1.8.0-x64/resources'
+DEST=Path(os.environ.get('LS_BUILD_ROOT',ROOT.parent/'dist'))/'LungStation-Offline-1.8.1-x64/resources'
 RT=DEST/'runtime'
 LIB=RT/'Lib/site-packages'
 WEIGHTS=DEST/'weights'

@@ -67,7 +67,10 @@ export function initQC(reset,current,hasExp){
    el.addEventListener('input',()=>{if(el.id==='qcMode')preferred=el.value;sync();reset()})
  }
  get('qcDismiss').onclick=()=>get('qcPanel').close()
- get('qcSave').onclick=()=>window.lung.save(JSON.stringify(current().qc,null,2),'json')
+ get('qcPanel').addEventListener('close',()=>{
+  if(!get('qcPanel').open&&get('qcBody').querySelector('.gapLoading'))window.lung.stop()
+ })
+
  get('qcView').onclick=()=>openQC(current())
  return sync
 }
@@ -78,7 +81,11 @@ function add(parent,tag,text,cls=''){
 }
 export function openQC(res,error){
  const b=get('qcBody');b.replaceChildren()
- get('qcCsv').disabled=get('qcSave').disabled=!res.qc
+ const safe=({uid,source,...rest})=>({...rest,directories:source?.directories})
+ const report=res.diag?{unread:res.diag.unread,excluded:res.diag.excluded.map(safe),overrides:res.diag.overrides?.map(safe)}:res.qc
+ get('qcPanel').classList.toggle('gapReport',!!res.diag)
+ get('qcSave').onclick=()=>window.lung.save(JSON.stringify(report,null,2),'json')
+ get('qcCsv').disabled=get('qcSave').disabled=!report
  get('qcCsv').onclick=()=>{
   const csv=[['序列','项目','记录']]
   let phase=''
@@ -96,6 +103,7 @@ export function openQC(res,error){
   add(b,'p',(res.data?'已有定量结果':'计算前检查')+'　·　'+all.length+' 个序列　·　'+n+' 项需复核　'+(res.note||''),'qcSummary')
  }
  if(error)add(b,'p',error,'qcWarn')
+ if(res.diag)showIssues(b,res.diag,res.folder,res.force)
  for(const [phase,q] of Object.entries(res.qc||{})){
    const h=add(b,'h3',phase==='insp'?'主序列':phase==='other'?'对照序列':'呼气')
    const warnings=q.warnings||[]
@@ -109,6 +117,16 @@ export function openQC(res,error){
     pair('肺叶模型',spec.label+' · Dataset'+spec.model+(spec.reference&&phase!=='exp'?' 主定量 / '+spec.referenceLabel+' 参照':''))
     if(q.modelComparison)pair('参照减主定量','全肺 Dice '+value(q.modelComparison.dice)+' · ΔLAA '+value(q.modelComparison.deltaPP)+' 个百分点 · ΔTLV '+value(q.modelComparison.deltaML)+' mL')
    }
+   if(q.override){
+    const g=q.override
+    pair('强制计算 · Z 跨度','实测 '+value(g.originalSpan)+' mm · 估算 '+value(g.workingSpan)+' mm')
+    const details=add(b,'table','')
+    for(const row of [['实例号','实测 mm','采用 mm','类型'],...g.issues.map(x=>[x.left+' → '+x.right,x.mm,g.median,x.kind])]){
+     const tr=add(details,'tr','')
+     for(const v of row)add(tr,'td',v)
+    }
+   }else if(q.spacingControl===false)pair('层距质控','关闭 · 当前层距均匀')
+   if(q.source)pair('跨目录核对',q.source.directories+' 个目录 · '+q.source.files+' 个文件 · '+q.source.slices+' 个唯一层面 · 跳过 '+q.source.copies+' 份副本')
    pair('扫描设备',q.scanner)
    pair('重建核 / 算法',value(q.kernel)+' / '+value(q.algorithm))
    pair('输入矩阵',xyz(q.inputSize))
@@ -171,4 +189,64 @@ export function openQC(res,error){
  }
  if(res.qc&&!res.data)add(b,'p','仅完成数据与目标网格检查。尚未运行重采样、频带处理或分割。')
  get('qcPanel').showModal()
+ get('qcPanel').scrollTop=0
+}
+
+function showIssues(body,diag,folder,force){
+ if(diag.unread)add(body,'p',diag.unread+' 个文件未读到有效 DICOM 文件头，请检查文件格式和权限。','qcWarn')
+ const items=[...(diag.overrides||[]),...diag.excluded]
+ if(!items.length)return
+ add(body,'p','已按空间位置排序 · 仅合并通过身份与几何核验的原片 · 不插值补层','qcSummary')
+ const ordered=[...items].sort((a,b)=>Number(!!b.geometry)-Number(!!a.geometry))
+ for(const item of ordered){
+  const {geometry:g,source:s}=item
+  const title=add(body,'h3','序列 #'+item.number+' · '+item.count+' 个文件')
+  if(s)add(title,'small',s.directories+' 个目录 · '+s.copies+' 份相同副本')
+  add(body,'p',item.reason,'qcWarn')
+  if(!g)continue
+  add(body,'p',(g.forced?'':'不可自动修复 · ')+g.action,'qcWarn')
+  if(force&&g.canForce&&!g.forced){
+   const override=add(body,'button','关闭层距质控 · 强制计算','forceNow')
+   override.onclick=()=>{if(!body.querySelector('.gapLoading'))force(item.uid)}
+   add(body,'p','仅按实有切片和中位层距估算单期结果，缺口会被压缩。多个候选序列需先选择。')
+  }
+  add(body,'p','中位层距 '+g.median.toFixed(4)+' mm · '+g.issues.length+' 处异常。估计缺层数仅按整倍数间距计算，实例号仅用于定位。')
+  const grid=add(body,'div','','gapList')
+  const table=add(grid,'table','')
+  const labels=add(table,'tr','')
+  for(const name of ['排序层','实例号','间距 mm','倍数','类型','估计缺层','原片'])add(labels,'th',name)
+  const preview=add(body,'div','','gapPreview')
+  const status=add(body,'div','选择“预览”查看间隔两侧的原始 CT。','gapStatus')
+  status.setAttribute('role','status')
+  for(const [index,issue] of g.issues.entries()){
+   const row=add(table,'tr','')
+   for(const v of [issue.index+'–'+(issue.index+1),issue.left+' → '+issue.right,issue.mm.toFixed(4),issue.ratio??'—',issue.kind,issue.estimate==null?'无法推断':issue.estimate+' 层'])add(row,'td',v)
+   if(issue.absent){
+    const note=add(row.children[1],'small','未读到 '+issue.absent)
+    note.title='编号跳跃可能来自导出或编号规则，不能据此认定缺层数量。'
+   }
+   const button=add(add(row,'td',''),'button','预览','gapShow')
+   button.onclick=async()=>{
+    if(body.querySelector('.gapLoading'))return
+    status.classList.add('gapLoading')
+    table.querySelector('.isSelected')?.classList.remove('isSelected')
+    row.classList.add('isSelected')
+    preview.replaceChildren()
+    status.textContent='核对切片清单并读取原片…'
+    try{
+     const response=await window.lung.run({previewGap:true,insp:folder,uid:item.uid,stamp:s.stamp,index})
+     if(response.importError)throw Error(response.importError)
+     for(const [k,image] of response.images.entries()){
+      const frame=add(preview,'figure','')
+      const label=(k?'后层':'前层')+' · 实例 '+(k?issue.right:issue.left)
+      if(image){const img=add(frame,'img','');img.src=image;img.alt=label}
+      else add(frame,'p','无法解码，请核对切片文件。')
+      add(frame,'figcaption',label)
+     }
+     status.textContent='原始轴位 · 窗宽 1500 HU / 窗位 −600 HU · 间距 '+issue.mm.toFixed(4)+' mm'
+    }catch(e){status.textContent=e.message}
+    finally{status.classList.remove('gapLoading')}
+   }
+  }
+ }
 }

@@ -1,9 +1,7 @@
 """Route single-frame CT by series evidence. Recheck all slices on every calculation."""
-from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-import itertools, re, os
-import pydicom
+import source_qc as src
+import itertools, re
+from source_qc import header as read_header
 
 MODES={'single':'单期肺 CT','respiratory':'吸呼双期','spectral':'能谱对照','contrast':'增强多期'}
 PHASE={'arterial':'动脉期','venous':'静脉期','delayed':'延迟期','enhanced':'增强未分期',
@@ -116,6 +114,7 @@ def validate(a,b,mode):
         if not a[k] or a[k]!=b[k]:raise ValueError('患者或检查标识不匹配')
     if not a['uid'] or not b['uid'] or a['uid']==b['uid']:raise ValueError('禁止用同一序列配对')
     x,y=a['info'],b['info']
+    if x.get('forced') or y.get('forced'):raise ValueError('层距异常的强制计算仅适用于单期')
     if any(r['derived'] or not r['sameMeta'] or r['info']['conflict'] for r in (a,b)):
         raise ValueError('衍生图像、重建信息不一致或期相标记冲突，禁止配对')
     if not a['span'] or not b['span'] or a['date']!=b['date'] or not a['date']:
@@ -143,57 +142,53 @@ def validate(a,b,mode):
     else:raise ValueError('未知配对模式')
 def check_pair(i,e):
     validate(record(i),record(e),'respiratory')
-def read_header(path):
-    try:return pydicom.dcmread(path,stop_before_pixels=True)
-    except Exception:return None
 def rejection(number,count,reason):
     return f"序列 #{number or '?'} · {count} 个文件 · {reason}"
 
-def catalog(folder,uid=None):
+def catalog(folder,uid=None,force=False):
     import preprocess as pp
-    groups=defaultdict(list)
-    from automatic import status
-    if not Path(folder).is_dir():raise CatalogError('工作目录无法访问，请检查路径和读取权限')
-    paths=[];archives=0
-    for d,_,names in os.walk(folder):
-        for f in names:
-            if f.lower().endswith(('.zip','.rar','.7z')):archives+=1
-            else:paths.append(Path(d)/f)
-    count=0
-    with ThreadPoolExecutor(4) as pool:
-        for i,d in enumerate(pool.map(read_header,paths),1):
-            if i==1 or i%32==0 or i==len(paths):status(f'识别期相和重建类型 |{i}/{len(paths)} 文件')
-            if d is None:continue
-            count+=1
-            if d.get('Modality')=='CT':
-                groups[(str(Path(d.filename).parent),val(d,'SeriesInstanceUID'))].append(d)
-    rows=[];excluded=[];studies={};selected_rejections=[]
-    if not groups:
-        if not paths and archives:raise CatalogError('目录中只有压缩包，请先解压，再选择包含 CT 切片的文件夹')
-        if not paths:raise CatalogError('工作目录为空或无法读取，请选择包含 DICOM 切片的目录')
-        if not count:raise CatalogError(f'扫描 {len(paths)} 个文件，未读到有效 DICOM 文件头。请检查文件格式及读取权限')
-        raise CatalogError(f'读取到 {count} 个 DICOM 文件，未找到 Modality (0008,0060) 为 CT 的序列')
-    for (parent,key),headers in groups.items():
+    groups,count,unread=src.scan(folder)
+    def fail(message):
+        error=CatalogError(message)
+        error.diagnostics=dict(excluded=excluded,unread=unread)
+        raise error
+    rows=[];excluded=[];overrides=[];studies={};selected_rejections=[]
+    for key,group in groups.items():
+        source=None
+        headers=group
         try:
+            headers,source=src.prepare(group)
             r=evidence(headers)
             if r['derived']:
                 raise ValueError(image_rejection(r))
-            order,q=pp.inspect(headers)
-        except (ValueError,TypeError,AttributeError) as e:
+            order,q=pp.inspect(headers,force)
+            if q.get('override'):
+                r['info']['forced']=True
+                r['info']['evidence'].append(q['override']['action'])
+                r['info']['label']='强制 · '+r['info']['label']
+                overrides.append(dict(number=r['info']['number'],count=len(headers),source=source,uid=key,
+                    reason='层距检查已关闭 · 当前序列只允许单期估算',geometry=q['override']))
+            r['info']['source']=source
+            if source['directories']>1 or source['copies']:
+                r['info']['evidence'].append(src.summary(source))
+        except (ValueError,TypeError,AttributeError,OSError) as e:
             number=val(headers[0],'SeriesNumber')
             reason=str(e) or 'DICOM 标签格式无效'
             detail=rejection(number,len(headers),reason)
-            excluded.append(dict(number=number,count=len(headers),reason=reason,detail=detail))
+            item=dict(number=number,count=len(headers),reason=reason,detail=detail,source=source)
+            if isinstance(e,src.SpacingError):
+                item.update(uid=key,geometry=e.report)
+            excluded.append(item)
             if key==uid:selected_rejections.append(detail)
             continue
         study=studies.setdefault((r['patient'],r['study']),len(studies)+1)
         dims=[n*s for n,s in zip(q['inputSize'],q['inputSpacing'])]
-        r.update(folder=parent,studyIndex=study,profile='standard' if max(dims[:2])<=448 and dims[2]<=416 else 'wide' if max(dims)<=512 else 'native')
+        r.update(folder=str(folder),studyIndex=study,profile='standard' if max(dims[:2])<=448 and dims[2]<=416 else 'wide' if max(dims)<=512 else 'native')
         rows.append(r)
     if not rows:
         details=[item['detail'] for item in excluded]
-        if len(paths)>count:details.append(f'另有 {len(paths)-count} 个文件未读到有效 DICOM 文件头')
-        raise CatalogError(f'共检查 {len(groups)} 组 CT，均未通过导入质控。\n'+'\n'.join(details))
+        if unread:details.append(f'另有 {unread} 个文件未读到有效 DICOM 文件头')
+        fail(f'共检查 {len(groups)} 组 CT，均未通过导入质控。\n'+'\n'.join(details))
     rows.sort(key=lambda r:(r['studyIndex'],int(r['info']['number'] or 0),r['uid']))
     plans={m:[] for m in MODES}
     def add(m,a,b=None):
@@ -210,11 +205,11 @@ def catalog(folder,uid=None):
                 except ValueError:continue
                 add(mode,a,b)
     if not plans['single']:
-        raise CatalogError('选定序列未通过导入质控。\n'+'\n'.join(selected_rejections or ['当前目录未找到匹配的序列 UID，请刷新并重新选择']))
+        fail('选定序列未通过导入质控。\n'+'\n'.join(selected_rejections or ['当前目录未找到匹配的序列 UID，请刷新并重新选择']))
     def score(plan):
         x=plan['first']['info']
         return (plan['study'],x['contrast'],x['phase']!='venous',x['reconstruction'] not in ('lung','mixed'),-x['count'])
     for m,items in plans.items():items.sort(key=score)
     default=next(m for m in ('respiratory','spectral','contrast','single') if plans[m])
-    return dict(plans=plans,recommended=default,studies=len(studies),read=count,excluded=excluded,
-                needsReview=len(studies)>1 or len(plans[default])>1 or default=='respiratory')
+    return dict(plans=plans,recommended=default,studies=len(studies),read=count,excluded=excluded,unread=unread,overrides=overrides,
+                needsReview=bool(unread) or len(studies)>1 or len(plans[default])>1 or default=='respiratory')

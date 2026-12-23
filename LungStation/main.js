@@ -559,12 +559,12 @@ ipcMain.handle('q:run',(_,p)=>new Promise((resolve,reject)=>{
  const editing=!!p.correction
  if(editing&&(!viewFolder||p.probeGpu||p.case||p.preflightOnly||p.discover))return reject(Error('请重新计算主序列'))
  let pending
- if(!p.probeGpu&&!editing)endView()
+ if(!p.probeGpu&&!editing&&!p.previewGap)endView()
  if(/^CASE_0[1-6]$/.test(p.case)&&['mapped','normalized'].includes(p.variant)){
    const file=path.join(RESULTS,'grid_study',p.case,p.variant==='mapped'?'mapped':'','result.json')
    return fs.promises.readFile(file,'utf8').then(JSON.parse).then(resolve,reject)
  }
- if(!p.probeGpu&&!p.case&&!p.preflightOnly&&!p.discover)pending=fs.mkdtempSync(path.join(app.getPath('temp'),'lung-view-'))
+ if(!p.probeGpu&&!p.case&&!p.preflightOnly&&!p.discover&&!p.previewGap)pending=fs.mkdtempSync(path.join(app.getPath('temp'),'lung-view-'))
  const proc=activeQct=spawn(CONFIG.python||'python',['-B','-X','utf8',path.join(ROOT,p.probeGpu?'gpu_runtime.py':'qct.py')],{windowsHide:true,cwd:ROOT,env:{...pythonEnv(),LUNG_DEVICE:p.device==='cpu'||flag('cpu')?'cpu':'auto',PYTHONDONTWRITEBYTECODE:'1',LUNG_VIEW:pending||'',LUNG_RESULTS:RESULTS,LUNG_CACHE:CONFIG.cacheDir||path.join(USER_ROOT,'cache')}})
  let out='',err=''
  proc.stdout.setEncoding('utf8').on('data',v=>out+=v)

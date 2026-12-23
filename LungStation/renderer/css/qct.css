@@ -140,3 +140,32 @@ body.onLung #station x-tab:first-child{background:none;border-color:transparent;
 #lobeOptions select{width:100%;min-width:0;box-sizing:border-box}
 #lobeHint{font-size:12px;line-height:1.5;color:#adc1d0}
 #qct #modelBoundary{background:#115965;color:#f0ffff;border:1px solid #308e9c}
+
+#qct #qcPanel.gapReport{width:840px;max-width:93vw}
+.gapReport .qcTop{z-index:2}
+.gapList{overflow:auto;max-height:24vh;border:1px solid #385261}
+#qcBody .gapList table{width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+#qcBody .gapList th{position:sticky;top:0;background:#284351}
+#qcBody .gapList td,#qcBody .gapList th{padding:6px 8px;text-align:center}
+.gapList td small{display:block;color:#ffda91;font-size:11px;max-width:170px;white-space:normal;overflow-wrap:anywhere}
+.gapShow{background:#214950;color:#97f0e2;border:1px solid #49868a;padding:4px 12px;cursor:pointer}
+.gapShow:hover,.gapShow:focus,.gapList .isSelected{background:#256168}
+.gapPreview{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gapPreview figure{margin:10px 0 0;background:#050b10;text-align:center;padding:6px;color:#b6edee}
+.gapPreview img{display:block;width:100%;height:clamp(130px,28vh,380px);object-fit:contain}
+.gapStatus{color:#aec5ce;padding:7px 0}
+#qct #gapView{color:#ffc880;width:100%;margin:6px 0}
+#qct #gapView[hidden]{display:none}
+
+#spacingBox{padding:5px 7px;background:#1d3942;border:1px solid #31555d;margin:6px 0}
+#spacingBox label{display:flex;gap:5px;align-items:center;cursor:pointer;font-size:12px}
+#spacingBox b{margin-left:auto;color:#84e5d5;font-weight:500}
+#spacingBox.override{border-color:#bb793d;background:#452e20}
+#spacingBox.override b,#spacingBox small{color:#ffcd8b}
+#spacingBox #spacingQC{appearance:none;width:29px;height:16px;cursor:pointer;border-radius:12px;background:#916344;padding:2px;box-sizing:border-box;align-self:center}
+#spacingQC:checked{background:#108578!important}
+#spacingQC:before{display:block;content:'';height:12px;width:12px;border-radius:50%;background:white}
+#spacingQC:checked:before{transform:translateX(13px)}
+#forceHint[hidden]{display:none}
+#qcBody .forceNow{background:#603b21;color:#ffe2af;border:1px solid #d99043;padding:7px 14px;border-radius:3px;cursor:pointer}
+#qcBody .forceNow:hover{background:#804822}

@@ -27,7 +27,7 @@ def check(page,device,profile,cases):
     wait(idle+" && document.querySelector('#workflow').value==='single'")
     assert 'SECONDARY' in page.inner_text('#routeInfo')
     def scan(name):
-        page.evaluate("p=>{window.atlasFolder=p;window.atlasUid='';document.querySelector('#take').click()}",str(profile/name))
+        page.evaluate("p=>{window.lungAtlas.root=p;window.atlasFolder=p;window.atlasUid='';document.querySelector('#take').click()}",str(profile/name))
     scan('reject')
     wait(idle+" && document.querySelector('#qcPanel').open")
     msg=page.inner_text('#qcBody')

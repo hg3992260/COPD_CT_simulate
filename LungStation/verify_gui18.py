@@ -45,7 +45,7 @@ def review(page,profile,device,args,primary,click,wait,idle,run):
         assert main in bd('ta').inner_text() and ref in bd('tb').inner_text()
     main,ref=('3 mm','1.5 mm') if primary=='fast' else ('1.5 mm','3 mm')
     dev=devices()
-    assert len(dev)==4 and all(d==device for _,d in dev),dev
+    assert len(dev)==4 and all(d in ('gpu','cpu') if device=='auto' else d==device for _,d in dev),dev
     assert sum('fine291.device' in f for f,d in dev)==1
     assert page.input_value('#mapQ')=='Lobes'
     assert page.locator('#mapQ option').count()==5

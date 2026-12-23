@@ -71,7 +71,7 @@ export function monitor(note,ready){
   try{
    const response=await api.run(p)
    if(cancelled&&!p.correction)throw Error('已停止处理')
-   if(response?.importError)throw Error(response.importError)
+   if(response?.importError&&!(p.discover&&response.diagnostics))throw Error(response.importError)
    return response
   }catch(e){if(cancelled)throw Error('已停止处理');throw Error(e.message.replace(/^Error invoking remote method 'q:run':\s*(?:Error:\s*)?(?:ValueError:\s*)?/,'')||'计算未完成')}
   finally{
@@ -139,7 +139,7 @@ export function atlasPicker(discover,note){
    el(tr,'td',s.series||s.name||'CT')
    el(tr,'td',s.files)
    el(tr,'td',s.path)
-   action(tr,'取此序列',()=>{q('atlasSelect').close();discover(s.path,s.uid)})
+   action(tr,'取此序列',()=>{q('atlasSelect').close();discover(window.lungAtlas?.root||s.path,s.uid)})
   }
   q('atlasCount').textContent=body.children.length+' / '+rows.length+' 个候选序列'
  }

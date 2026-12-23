@@ -1,1 +1,1 @@
-{"name":"lung-station","version":"1.8.0","productName":"LungStation","scripts":{"start":"electron .","build:win":"python -X utf8 build_offline.py","build:local":"python -X utf8 build_windows.py"},"main":"main.js","dependencies":{"xel":"0.44.3","electron":"33.4.11"}}
+{"name":"lung-station","version":"1.8.1","productName":"LungStation","scripts":{"start":"electron .","build:win":"python -X utf8 build_offline.py","build:local":"python -X utf8 build_windows.py"},"main":"main.js","dependencies":{"xel":"0.44.3","electron":"33.4.11"}}
